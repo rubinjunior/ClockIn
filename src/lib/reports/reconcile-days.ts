@@ -28,6 +28,17 @@ export function scheduledMinutesForDate(date: string, schedules: ScheduleForBala
   return scheduleDay?.isWorkday ? minutes(scheduleDay.targetMinutes) : 0;
 }
 
+export function scheduledStartTimeForDate(date: string, schedules: ScheduleForBalance[]) {
+  const schedule = schedules
+    .filter((item) => item.effectiveFrom <= date && (!item.effectiveTo || item.effectiveTo >= date))
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+  if (!schedule) return null;
+
+  const weekday = new Date(date + "T12:00:00Z").getUTCDay();
+  const scheduleDay = schedule.days.find((day) => day.weekday === weekday);
+  return scheduleDay?.isWorkday ? scheduleDay.expectedStartTime ?? null : null;
+}
+
 export function expectedMinutesForDate({
   date,
   rpcExpectedMinutes,

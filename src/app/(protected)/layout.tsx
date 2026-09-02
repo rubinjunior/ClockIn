@@ -1,4 +1,5 @@
 import { Navigation } from "@/components/app-shell/navigation";
+import { LiveRefresh } from "@/components/app-shell/live-refresh";
 import { OnlineStatus } from "@/components/app-shell/online-status";
 import { DebugOverlay } from "@/components/debug/debug-overlay";
 import { canViewDebug } from "@/lib/auth/roles";
@@ -17,6 +18,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   return (
     <div className="min-h-dvh">
       <OnlineStatus />
+      <LiveRefresh />
       {demoMode && <div role="status" className="no-print fixed inset-x-0 top-0 z-30 bg-[var(--warning-soft)] px-4 py-2 text-center text-xs font-bold text-[var(--warning)]">מצב הדגמה · הנתונים זמניים ואינם נשמרים</div>}
       <Navigation />
       <div className="lg:ps-[15rem]">

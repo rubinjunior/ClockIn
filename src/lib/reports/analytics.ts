@@ -107,7 +107,13 @@ export function getReportDayStatus(day: AnalyticsDay, leaves: AnalyticsLeave[], 
   return "completed";
 }
 
-function buildWeeks(days: AnalyticsDay[], today: string): ReportWeek[] {
+function expectedMinutesToDate(day: AnalyticsDay, today: string, currentDayExpectedMinutes?: number) {
+  if (day.date !== today || currentDayExpectedMinutes == null) return day.expectedMinutes;
+  const elapsedTarget = Math.min(day.expectedMinutes, Math.max(0, reportInteger(currentDayExpectedMinutes)));
+  return Math.max(elapsedTarget, Math.min(day.expectedMinutes, Math.max(0, reportInteger(day.creditedAbsenceMinutes))));
+}
+
+function buildWeeks(days: AnalyticsDay[], today: string, currentDayExpectedMinutes?: number): ReportWeek[] {
   const groups = new Map<string, AnalyticsDay[]>();
   for (const day of days) {
     const key = monthlyWeekStart(day.date);
@@ -120,7 +126,7 @@ function buildWeeks(days: AnalyticsDay[], today: string): ReportWeek[] {
     const startDate = weekDays[0].date;
     const endDate = weekDays.at(-1)!.date;
     const elapsed = weekDays.filter((day) => day.date <= today);
-    const elapsedExpectedMinutes = elapsed.reduce((sum, day) => sum + day.expectedMinutes, 0);
+    const elapsedExpectedMinutes = elapsed.reduce((sum, day) => sum + expectedMinutesToDate(day, today, currentDayExpectedMinutes), 0);
     const fullExpectedMinutes = weekDays.reduce((sum, day) => sum + day.expectedMinutes, 0);
     const workedMinutes = elapsed.reduce((sum, day) => sum + day.workedMinutes, 0);
     const creditedMinutes = elapsed.reduce((sum, day) => sum + day.creditedAbsenceMinutes, 0);
@@ -159,12 +165,14 @@ export function buildReportAnalytics({
   days,
   today,
   leaves,
+  currentDayExpectedMinutes,
   incompleteEntryDates = [],
   entries = [],
 }: {
   days: AnalyticsDay[];
   today: string;
   leaves: AnalyticsLeave[];
+  currentDayExpectedMinutes?: number;
   incompleteEntryDates?: string[];
   entries?: AnalyticsEntry[];
 }) {
@@ -172,7 +180,7 @@ export function buildReportAnalytics({
   const elapsedDays = days.filter((day) => day.date <= today);
   const futureDays = days.filter((day) => day.date > today);
   const fullTargetMinutes = days.reduce((sum, day) => sum + day.expectedMinutes, 0);
-  const targetToDateMinutes = elapsedDays.reduce((sum, day) => sum + day.expectedMinutes, 0);
+  const targetToDateMinutes = elapsedDays.reduce((sum, day) => sum + expectedMinutesToDate(day, today, currentDayExpectedMinutes), 0);
   const workedToDateMinutes = elapsedDays.reduce((sum, day) => sum + day.workedMinutes, 0);
   const creditedToDateMinutes = elapsedDays.reduce((sum, day) => sum + day.creditedAbsenceMinutes, 0);
   const adjustmentToDateMinutes = elapsedDays.reduce((sum, day) => sum + day.manualAdjustmentMinutes, 0);
@@ -186,7 +194,7 @@ export function buildReportAnalytics({
   const projectedEquivalentMinutes = workedToDateMinutes + creditedToDateMinutes + adjustmentToDateMinutes
     + averageWorkedMinutes * remainingEffectiveDays + futureLeaveCreditMinutes;
   const projectedBalanceMinutes = elapsedTargetDays.length >= 3 ? Math.round(projectedEquivalentMinutes - fullTargetMinutes) : null;
-  const weeks = buildWeeks(days, today);
+  const weeks = buildWeeks(days, today, currentDayExpectedMinutes);
   const statusByDate = Object.fromEntries(days.map((day) => [day.date, getReportDayStatus(day, leaves, incompleteDates)])) as Record<string, ReportDayStatus>;
 
   const alerts: ReportAlert[] = [];

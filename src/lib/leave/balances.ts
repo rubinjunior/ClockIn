@@ -2,7 +2,7 @@ import type { IsraelCalendarRule } from "@/lib/holidays/israel";
 
 export type LeaveType = "vacation" | "sick";
 export type LeaveEntryForBalance = { leaveType: LeaveType; startDate: string; endDate: string; partialMinutes: number | null };
-export type ScheduleForBalance = { effectiveFrom: string; effectiveTo: string | null; days: Array<{ weekday: number; isWorkday: boolean; targetMinutes: number }> };
+export type ScheduleForBalance = { effectiveFrom: string; effectiveTo: string | null; days: Array<{ weekday: number; isWorkday: boolean; targetMinutes: number; expectedStartTime?: string | null }> };
 export type ExceptionForBalance = { date: string; type: "holiday" | "shortened" | "day_off" | "special_workday"; targetMinutes: number | null };
 
 function addDate(date: string, amount: number) {

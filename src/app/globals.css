@@ -27,7 +27,8 @@
   --sick: #a34b73;
   --sick-soft: #f9eaf1;
   --holiday: #6840d0;
-  --holiday-soft: #f0ebff;
+  --holiday-soft: #e9e0ff;
+  --holiday-row: #f8f5ff;
   --shortened: #7658a8;
   --shortened-soft: #f7f3fc;
   --shadow-soft: 0 12px 40px rgba(75, 46, 148, 0.10);
@@ -46,6 +47,7 @@ button { cursor: pointer; }
 .skip-link:focus { transform: translateY(0); }
 .glass { background: rgba(255,255,255,.82); border: 1px solid var(--border-soft); box-shadow: var(--shadow-soft); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .card { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 24px; box-shadow: 0 4px 20px rgba(75,46,148,.05); }
+.report-row-holiday { background: var(--holiday-row); }
 .interactive-card { transition: transform .24s var(--ease-out), box-shadow .24s ease, border-color .24s ease; }
 .button-primary, .button-secondary, .button-danger { min-height: 48px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .75rem 1.25rem; border: 0; font-weight: 700; transition: transform .18s var(--ease-out), background-color .2s ease, color .2s ease, box-shadow .2s ease, opacity .2s ease; }
 .button-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; box-shadow: 0 10px 24px rgba(104,64,208,.24); }

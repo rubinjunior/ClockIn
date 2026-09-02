@@ -37,6 +37,36 @@ describe("ניתוח דוח חודשי", () => {
     expect(result.requiredDailyAverageMinutes).toBe(720);
   });
 
+  it("צובר את החוסר של היום רק לפי התקן שחלף משעת ההתחלה", () => {
+    const result = buildReportAnalytics({
+      today: "2026-06-02",
+      days: [
+        day("2026-06-01", { workedMinutes: 480, sessions: 1 }),
+        day("2026-06-02", { expectedMinutes: 540, finalBalanceMinutes: -540, provisional: true }),
+        day("2026-06-03", { expectedMinutes: 540, future: true, finalBalanceMinutes: 0 }),
+      ],
+      leaves: [],
+      currentDayExpectedMinutes: 75,
+    });
+
+    expect(result.targetToDateMinutes).toBe(555);
+    expect(result.balanceToDateMinutes).toBe(-75);
+    expect(result.weeks[0].expectedMinutes).toBe(555);
+    expect(result.weeks[0].balanceMinutes).toBe(-75);
+  });
+
+  it("לא יוצר יתרה חיובית מוקדמת בגלל חופשה מזוכה של היום", () => {
+    const result = buildReportAnalytics({
+      today: "2026-06-01",
+      days: [day("2026-06-01", { expectedMinutes: 540, creditedAbsenceMinutes: 540, finalBalanceMinutes: 0, provisional: true })],
+      leaves: [{ leaveType: "vacation", startDate: "2026-06-01", endDate: "2026-06-01", partialMinutes: null }],
+      currentDayExpectedMinutes: 0,
+    });
+
+    expect(result.targetToDateMinutes).toBe(540);
+    expect(result.balanceToDateMinutes).toBe(0);
+  });
+
   it("מוריד חופשה עתידית מאומצת העבודה שנותרה", () => {
     const result = buildReportAnalytics({
       today: "2026-06-01",

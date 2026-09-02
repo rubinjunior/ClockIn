@@ -12,6 +12,7 @@ import {
 import { formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 import { buildReportAnalytics, type ReportWeek } from "@/lib/reports/analytics";
+import { displayedWorkedMinutes } from "@/lib/reports/displayed-hours";
 
 type ReportAnalytics = ReturnType<typeof buildReportAnalytics>;
 
@@ -38,12 +39,16 @@ export function ReportOverview({
   analytics,
   month,
   composition,
+  vacationMinutes,
 }: {
   analytics: ReportAnalytics;
   month: string;
   composition: CompositionItem[];
+  vacationMinutes: number;
 }) {
   const positive = analytics.balanceToDateMinutes >= 0;
+  const displayedWork = displayedWorkedMinutes(analytics.workedToDateMinutes, vacationMinutes);
+  const vacationDetail = vacationMinutes > 0 ? `(${formatMinutes(vacationMinutes)} ${he.report.vacationHoursIncluded})` : undefined;
 
   return (
     <div className="grid gap-6">
@@ -63,9 +68,9 @@ export function ReportOverview({
           <div className={`rounded-3xl p-5 ${positive ? "bg-[var(--success-soft)]" : "bg-[var(--warning-soft)]"}`}>
             <p className="text-sm font-bold">{he.report.balanceToDate}</p>
             <p className={`metric-value mt-2 text-4xl font-extrabold ${positive ? "text-[var(--success)]" : "text-[var(--warning)]"}`}>{formatMinutes(analytics.balanceToDateMinutes)}</p>
-            <p className="muted mt-2 text-xs">{he.report.worked}: {formatMinutes(analytics.workedToDateMinutes)}</p>
+            <p className="muted mt-2 text-xs">{he.report.worked}: {formatMinutes(displayedWork)}{vacationDetail && <span className="ms-1 text-[var(--vacation)]">{vacationDetail}</span>}</p>
           </div>
-          <Metric icon={BriefcaseBusiness} label={he.report.worked} value={formatMinutes(analytics.workedToDateMinutes)} />
+          <Metric icon={BriefcaseBusiness} label={he.report.worked} value={formatMinutes(displayedWork)} detail={vacationDetail} detailClassName="text-[var(--vacation)]" />
           <Metric icon={Target} label={he.report.targetToDateLabel} value={formatMinutes(analytics.targetToDateMinutes)} />
           <Metric icon={Gauge} label={he.report.monthlyTarget} value={formatMinutes(analytics.fullTargetMinutes)} />
           <Metric icon={CalendarClock} label={he.report.daysRemaining} value={String(analytics.remainingWorkdays)} detail={he.report.workdaysUnit} />
@@ -124,10 +129,10 @@ export function ReportOverview({
   );
 }
 
-function Metric({ icon: Icon, label, value, detail, compact = false }: { icon: typeof Gauge; label: string; value: string; detail?: string; compact?: boolean }) {
+function Metric({ icon: Icon, label, value, detail, detailClassName = "muted", compact = false }: { icon: typeof Gauge; label: string; value: string; detail?: string; detailClassName?: string; compact?: boolean }) {
   return <div className={`min-w-0 ${compact ? "flex items-center gap-3" : "rounded-3xl border border-[var(--border-soft)] bg-white p-4"}`}>
     <span className={`grid shrink-0 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)] ${compact ? "size-10" : "mb-3 size-10"}`}><Icon aria-hidden size={20} /></span>
-    <span className="min-w-0"><span className="muted block text-xs">{label}</span><strong className="metric-value mt-0.5 block text-lg">{value}</strong>{detail && <span className="muted block text-xs">{detail}</span>}</span>
+    <span className="min-w-0"><span className="muted block text-xs">{label}</span><strong className="metric-value mt-0.5 block text-lg">{value}</strong>{detail && <span className={`block text-xs ${detailClassName}`}>{detail}</span>}</span>
   </div>;
 }
 

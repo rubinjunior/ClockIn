@@ -18,8 +18,9 @@ import { demoEntries, demoReportRows, isDemoMode } from "@/lib/demo";
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
+import { elapsedCurrentDayTarget } from "@/lib/reports/current-target";
 import { estimateMonthlyCompensation, type CompensationEstimate, type CompensationTerm } from "@/lib/reports/compensation";
-import { expectedMinutesForDate, reconcileReportDays, type ReportCalendarException } from "@/lib/reports/reconcile-days";
+import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
 import { calculateLeaveBalances, type ExceptionForBalance, type LeaveEntryForBalance, type ScheduleForBalance } from "@/lib/leave/balances";
 
@@ -64,7 +65,8 @@ function findNextReminder(settings: ReminderSetting[], now: Date, timezone: stri
 }
 
 export default async function DashboardPage() {
-  const today = formatInTimeZone(new Date(), "Asia/Jerusalem", "yyyy-MM-dd");
+  const now = new Date();
+  const today = formatInTimeZone(now, "Asia/Jerusalem", "yyyy-MM-dd");
   const monthStart = today.slice(0, 7) + "-01";
   const user = await requireUser();
   let profile: { username: string; timezone: string } | null = null;
@@ -79,6 +81,7 @@ export default async function DashboardPage() {
   let sickMinutes = 0;
   let nextReminder: ReminderSetting | null = null;
   let compensation: CompensationEstimate = { visible: false, amount: 0, mode: "hidden" };
+  let currentDayExpectedMinutes: number | undefined;
   let dashboardAnalytics = buildReportAnalytics({ days: [], today, leaves: [] });
 
   if (isDemoMode()) {
@@ -90,7 +93,9 @@ export default async function DashboardPage() {
     const demoDays = demoReportRows(today.slice(0, 7));
     const demoCompensationTerms: CompensationTerm[] = [{ effectiveFrom: monthStart, effectiveTo: null, enabled: true, mode: "hourly", hourlyRate: 62.5, monthlySalary: null }];
     compensation = estimateMonthlyCompensation(demoDays.filter((day) => day.date <= today), demoCompensationTerms, false);
-    dashboardAnalytics = buildReportAnalytics({ days: demoDays, today, leaves: [] });
+    const demoToday = demoDays.find((day) => day.date === today);
+    currentDayExpectedMinutes = demoToday ? elapsedCurrentDayTarget({ date: today, now, timezone: "Asia/Jerusalem", startTime: "08:30:00", targetMinutes: demoToday.expectedMinutes }) : undefined;
+    dashboardAnalytics = buildReportAnalytics({ days: demoDays, today, leaves: [], currentDayExpectedMinutes });
   } else {
     profile = await getCurrentProfile();
     const supabase = await createClient();
@@ -109,7 +114,7 @@ export default async function DashboardPage() {
       supabase.from("leave_balance_adjustments").select("leave_type,minutes").lte("effective_date", today),
       supabase.from("reminder_settings").select("reminder_type,local_time,timezone,weekdays").eq("enabled", true),
       supabase.from("leave_entries").select("leave_type,start_date,end_date,partial_minutes").eq("status", "approved").lte("start_date", today),
-      supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes)").order("effective_from"),
+      supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes,expected_start_time)").order("effective_from"),
       supabase.from("calendar_exceptions").select("exception_date,exception_type,target_minutes").lte("exception_date", today),
       supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
       supabase.rpc("monthly_report", { month_start: monthStart, month_end: today, include_future: false }),
@@ -123,7 +128,7 @@ export default async function DashboardPage() {
     categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
     const calendarRules = (await calendarRulesPromise).flat();
     const leaveRows: LeaveEntryForBalance[] = (leavesResult.data ?? []).map((entry) => ({ leaveType: entry.leave_type as "vacation" | "sick", startDate: entry.start_date, endDate: entry.end_date, partialMinutes: entry.partial_minutes }));
-    const normalizedSchedules: ScheduleForBalance[] = (schedulesResult.data ?? []).map((schedule) => ({ effectiveFrom: schedule.effective_from, effectiveTo: schedule.effective_to, days: schedule.work_schedule_days.map((day) => ({ weekday: day.weekday, isWorkday: day.is_workday, targetMinutes: Number(day.target_minutes) })) }));
+    const normalizedSchedules: ScheduleForBalance[] = (schedulesResult.data ?? []).map((schedule) => ({ effectiveFrom: schedule.effective_from, effectiveTo: schedule.effective_to, days: schedule.work_schedule_days.map((day) => ({ weekday: day.weekday, isWorkday: day.is_workday, targetMinutes: Number(day.target_minutes), expectedStartTime: day.expected_start_time })) }));
     const calendarExceptions: ReportCalendarException[] = (exceptionsResult.data ?? []).map((item) => ({ date: item.exception_date, type: item.exception_type as ReportCalendarException["type"], targetMinutes: item.target_minutes == null ? null : Number(item.target_minutes) }));
     let monthDays = applyIsraelCalendar((compensationReportResult.data ?? []).map((row: DashboardReportRow) => ({
       date: row.work_date,
@@ -145,12 +150,15 @@ export default async function DashboardPage() {
       expectedMinutes: expectedMinutesForDate({ date: day.date, rpcExpectedMinutes: day.expectedMinutes, schedules: normalizedSchedules, exceptions: calendarExceptions, rules: calendarRules }),
     }));
     monthDays = reconcileReportDays(monthDays, leaveRows, false);
+    const monthToday = monthDays.find((day) => day.date === today);
+    currentDayExpectedMinutes = monthToday ? elapsedCurrentDayTarget({ date: today, now, timezone, startTime: scheduledStartTimeForDate(today, normalizedSchedules), targetMinutes: monthToday.expectedMinutes }) : undefined;
     const monthEntries = monthEntriesResult.data ?? [];
     const incompleteEntryDates = [...new Set(monthEntries.filter((entry) => !entry.clock_out).map((entry) => formatInTimeZone(entry.clock_in, timezone, "yyyy-MM-dd")))];
     dashboardAnalytics = buildReportAnalytics({
       days: monthDays,
       today,
       leaves: leaveRows,
+      currentDayExpectedMinutes,
       incompleteEntryDates,
       entries: monthEntries.filter((entry): entry is typeof entry & { clock_out: string } => Boolean(entry.clock_out)).map((entry) => ({ id: entry.id, clockIn: entry.clock_in, clockOut: entry.clock_out })),
     });
@@ -182,7 +190,9 @@ export default async function DashboardPage() {
 
     for (const row of weekDays) {
       weeklyWorked += row.workedMinutes;
-      weeklyExpected += row.expectedMinutes;
+      weeklyExpected += row.date === today
+        ? Math.max(currentDayExpectedMinutes ?? row.expectedMinutes, row.creditedAbsenceMinutes)
+        : row.expectedMinutes;
       if (row.date === today) {
         todayWorked = row.workedMinutes;
         todayExpected = row.expectedMinutes;
