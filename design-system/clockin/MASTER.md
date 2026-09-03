@@ -1,21 +1,21 @@
 # Design System Master File
-> **ACTIVE SPEC — Light Glassmorphism (2026-09-03). This section supersedes conflicting legacy guidance below.**
+> **ACTIVE SPEC — Neon Glassmorphism (2026-09-03). This section supersedes conflicting legacy guidance below.**
 
 ## Visual direction
 
-- Light-only interface for now: white/near-white canvas with restrained purple and blue bokeh gradients.
+- Deep indigo canvas with restrained cyan, violet, and magenta radial light fields inspired by the approved references.
 - Use frosted glass for structural surfaces: cards, navigation, dialogs, controls, and summary panels.
-- Keep the ClockIn palette: primary `#6840D0`, accent `#4F68DF`, dark ink `#211B38`.
-- Glass recipe: white at 56–82% opacity, 18–24px blur, subtle saturation, white 1px border, purple-tinted shadow, top inset highlight.
+- Active palette: primary `#B79AFF`, cyan accent `#48D9F2`, magenta CTA accents, near-white ink `#F8F5FF`.
+- Glass recipe: deep violet at 56–90% opacity, 15–24px blur, subtle saturation, translucent white border, black-violet shadow, top inset highlight.
 - Never stack decorative glass layers where a plain layout is clearer. Status colors retain their semantic meaning.
 - Desktop navigation is a floating glass sidebar; mobile navigation is a floating bottom glass dock.
-- Icons use Lucide line icons. Active navigation icons sit in a purple-to-blue gradient glass tile.
-- Logo mark uses the ClockIn purple-to-blue gradient, a translucent face, and a subtle highlight.
+- Icons use Lucide line icons. Active navigation icons sit in a violet-to-magenta gradient glass tile.
+- Logo mark uses a cyan-violet-magenta gradient, a translucent face, and a subtle glow.
 
 ## Typography
 
 - UI font: Noto Sans Hebrew for Hebrew and Latin.
-- Body: 16px, line-height 1.55, dark text with at least WCAG AA contrast.
+- Body: 16px, line-height 1.55, near-white text with at least WCAG AA contrast.
 - Headings: compact line height, slightly tightened tracking, balanced wrapping, no decorative serif.
 - Secondary text must remain at least `#615B73` on the light background.
 

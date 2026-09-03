@@ -93,7 +93,7 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <div className="grid gap-6">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
           <div><p className="muted text-sm">{he.entries.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.entries.title}</h1></div>
           <EntryEditorTrigger ariaLabel={he.entries.add} showLabel />
         </header>

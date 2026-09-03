@@ -131,7 +131,7 @@ test("ימים שלא סומנו כימי עבודה מוצגים ללא תקן,
   }
 
   const missingReport = page.locator('[data-date="2026-07-02"]:visible').getByText("חסר דיווח", { exact: true });
-  await expect(missingReport).toHaveCSS("background-color", "rgb(255, 250, 250)");
+  await expect(missingReport).toHaveCSS("background-color", "rgba(255, 92, 112, 0.1)");
 });
 test("חג וערב חג מוצגים בשורת לבנדר ובתג תואם", async ({ page }) => {
   await page.goto("/app/report?month=2025-09&view=list");
@@ -139,12 +139,12 @@ test("חג וערב חג מוצגים בשורת לבנדר ובתג תואם", 
   const holiday = page.locator('[data-date="2025-09-23"]:visible');
 
   await expect(holidayEve).toHaveAttribute("data-status", "shortened");
-  await expect(holidayEve).toHaveCSS("background-color", "rgb(248, 244, 255)");
-  await expect(holidayEve.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(240, 235, 255)");
+  await expect(holidayEve).toHaveCSS("background-color", "rgba(184, 154, 255, 0.09)");
+  await expect(holidayEve.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgba(184, 154, 255, 0.14)");
 
   await expect(holiday).toHaveAttribute("data-status", "holiday");
-  await expect(holiday).toHaveCSS("background-color", "rgb(244, 239, 255)");
-  await expect(holiday.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(233, 224, 255)");
+  await expect(holiday).toHaveCSS("background-color", "rgba(143, 92, 234, 0.15)");
+  await expect(holiday.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgba(166, 107, 255, 0.18)");
 });
 
 test("ביום עתידי דיווח שעות חסום אך יום חופשה זמין", async ({ page }) => {

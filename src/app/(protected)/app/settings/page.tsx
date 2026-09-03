@@ -173,7 +173,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   ];
 
   return <div className="grid gap-6">
-    <header><p className="muted text-sm">{he.settings.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.settings.title}</h1></header>
+    <header className="app-page-header"><p className="muted text-sm">{he.settings.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.settings.title}</h1></header>
     {notice && <div role={notice.ok ? "status" : "alert"} className={"rounded-2xl p-4 font-bold " + (notice.ok ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--error-soft)] text-[var(--error)]")}>{notice.text}</div>}
     <SettingsHub key={`${initialSection}-${params.result ?? ""}`} sections={sections} initialSection={initialSection} />
     <form action={logoutAction}><SettingsSubmitButton className="button-danger"><LogOut aria-hidden />{he.auth.logout}</SettingsSubmitButton></form>

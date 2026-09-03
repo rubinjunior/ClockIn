@@ -217,17 +217,17 @@ export default async function DashboardPage() {
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <div className="grid gap-6">
-        <header className="flex flex-wrap items-start justify-between gap-4">
+        <header className="app-page-header flex flex-wrap items-start justify-between gap-4">
           <div><p className="muted text-sm">{formatLocalDate(new Date())}</p><h1 className="mt-1 text-3xl font-extrabold">{he.clock.greeting}, {username}</h1><p className="muted mt-1 text-sm">{he.dashboard.pageSubtitle}</p></div>
           <div className="flex items-center gap-2">
             <EntryEditorTrigger ariaLabel={he.entries.add} showLabel />
-            <Link href="/app/settings" aria-label={he.dashboard.openSettings} className="grid size-12 place-items-center rounded-2xl bg-white text-[var(--primary)] shadow-sm"><Settings aria-hidden size={22}/></Link>
+            <Link href="/app/settings" aria-label={he.dashboard.openSettings} className="icon-button"><Settings aria-hidden size={22}/></Link>
           </div>
         </header>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_.7fr]">
+        <div className="dashboard-grid grid items-start gap-6 lg:grid-cols-[1.3fr_.7fr]">
           <LiveClockCard activeClockIn={active?.clock_in} workedMinutes={todayWorked} expectedMinutes={todayExpected}/>
-          <aside className="grid gap-3" aria-label={he.dashboard.weeklySnapshot}>
+          <aside className="card dashboard-snapshot grid gap-2 p-3" aria-label={he.dashboard.weeklySnapshot}>
             <WeekProgressCard worked={weeklyWorked} expected={weeklyExpected} balance={weeklyBalance} progress={weeklyProgress} />
             {compensation.visible && <CompensationCard amount={compensation.amount} detail={compensationDetail} />}
             <div className="grid grid-cols-2 gap-3">
@@ -236,16 +236,16 @@ export default async function DashboardPage() {
               <div className="col-span-2 [&>article]:h-full"><SummaryCard icon={Bell} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} tone="warning"/></div>
             </div>
           </aside>
+          <div className="dashboard-alerts-slot"><ReportAlerts analytics={dashboardAnalytics} month={today.slice(0, 7)} /></div>
         </div>
 
-        <ReportAlerts analytics={dashboardAnalytics} month={today.slice(0, 7)} />
 
         <section className="card p-5" aria-labelledby="recent-entries-title">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div><h2 id="recent-entries-title" className="text-xl font-extrabold">{he.dashboard.recent}</h2><p className="muted text-sm">{he.dashboard.recentDescription}</p></div>
             <Link href="/app/entries" className="button-secondary !min-h-11 !px-4">{he.dashboard.allEntries}<ChevronLeft aria-hidden size={18}/></Link>
           </div>
-          {recent.length ? <div className="divide-y divide-[var(--border-soft)] rounded-2xl bg-[var(--background)]">{recent.map((entry) => {
+          {recent.length ? <div className="glass-inset divide-y divide-[var(--border-soft)] rounded-2xl">{recent.map((entry) => {
             const minutes = entry.clock_out ? Math.max(0, Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60_000)) : 0;
             const editable: EditableEntry | undefined = entry.clock_out ? {
               id: entry.id,

@@ -9,7 +9,7 @@ test("מערכת העיצוב נשארת תקינה ברוחב 375px", async ({ 
     font: getComputedStyle(document.body).fontFamily,
   }));
   expect(visualState.fits).toBe(true);
-  expect(visualState.primary).toBe("#6840d0");
+  expect(visualState.primary).toBe("#b79aff");
   expect(visualState.font).toContain("Noto Sans Hebrew");
   const clockAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "היום שלך" }) }).getByRole("button");
   const box = await clockAction.boundingBox();

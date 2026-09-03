@@ -267,12 +267,12 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <ReportDayActionProvider>
       <div className="grid gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
         <div><p className="muted text-sm">{he.report.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.report.title}</h1></div>
         <ReportActions month={month} />
       </header>
 
-      <section dir="ltr" className="card flex flex-wrap items-center justify-between gap-3 p-3">
+      <section dir="ltr" className="card month-switcher flex flex-wrap items-center justify-between gap-3 p-3">
         <Link aria-label={he.report.nextMonth} className="grid size-12 place-items-center rounded-full bg-[var(--background)]" href={reportHref(shiftMonth(month, 1), view)}><ChevronLeft aria-hidden /></Link>
         <div dir="rtl" className="text-center"><h2 className="text-xl font-extrabold">{monthLabel}</h2><Link className="text-sm font-bold text-[var(--primary)]" href={reportHref(current, view)}>{he.report.currentMonth}</Link></div>
         <Link aria-label={he.report.previousMonth} className="grid size-12 place-items-center rounded-full bg-[var(--background)]" href={reportHref(shiftMonth(month, -1), view)}><ChevronRight aria-hidden /></Link>
@@ -284,7 +284,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-extrabold">{he.report.daily}</h2>
-          <div className="no-print flex rounded-full bg-[var(--surface-muted)] p-1" role="group" aria-label={he.report.chooseView}>
+          <div className="segmented-control no-print flex rounded-full p-1" role="group" aria-label={he.report.chooseView}>
             <Link href={reportHref(month, "list")} className={"flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-bold " + (view === "list" ? "bg-white text-[var(--primary)] shadow-sm" : "muted")}><LayoutList aria-hidden size={18} />{he.report.listView}</Link>
             <Link href={reportHref(month, "calendar")} className={"flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-bold " + (view === "calendar" ? "bg-white text-[var(--primary)] shadow-sm" : "muted")}><CalendarDays aria-hidden size={18} />{he.report.calendarView}</Link>
           </div>

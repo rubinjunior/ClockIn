@@ -76,7 +76,7 @@ export function ReportOverview({
           <Metric icon={CalendarClock} label={he.report.daysRemaining} value={String(analytics.remainingWorkdays)} detail={he.report.workdaysUnit} />
         </div>
 
-        <div className="mt-4 grid gap-3 rounded-3xl border border-[var(--border-soft)] bg-[var(--background)]/70 p-4 sm:grid-cols-3">
+        <div className="glass-inset mt-4 grid gap-3 rounded-3xl p-4 sm:grid-cols-3">
           <Metric compact icon={TrendingUp} label={he.report.dailyAverageNeeded} value={analytics.remainingWorkdays > 0 ? formatMinutes(analytics.requiredDailyAverageMinutes) : "—"} detail={analytics.remainingWorkdays > 0 ? he.report.forecastTitle : he.report.monthAlreadyComplete} />
           <Metric compact icon={BriefcaseBusiness} label={he.report.remainingWork} value={formatMinutes(analytics.remainingRequiredMinutes)} />
           <Metric compact icon={CalendarCheck2} label={he.report.projectedBalance} value={analytics.projectedBalanceMinutes == null ? "—" : formatMinutes(analytics.projectedBalanceMinutes)} detail={analytics.projectedBalanceMinutes == null ? he.report.projectionUnavailable : undefined} />
@@ -130,7 +130,7 @@ export function ReportOverview({
 }
 
 function Metric({ icon: Icon, label, value, detail, detailClassName = "muted", compact = false }: { icon: typeof Gauge; label: string; value: string; detail?: string; detailClassName?: string; compact?: boolean }) {
-  return <div className={`min-w-0 ${compact ? "flex items-center gap-3" : "rounded-3xl border border-[var(--border-soft)] bg-white p-4"}`}>
+  return <div className={`min-w-0 ${compact ? "flex items-center gap-3" : "glass-inset rounded-3xl p-4"}`}>
     <span className={`grid shrink-0 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)] ${compact ? "size-10" : "mb-3 size-10"}`}><Icon aria-hidden size={20} /></span>
     <span className="min-w-0"><span className="muted block text-xs">{label}</span><strong className="metric-value mt-0.5 block text-lg">{value}</strong>{detail && <span className={`block text-xs ${detailClassName}`}>{detail}</span>}</span>
   </div>;
@@ -142,7 +142,7 @@ function Definition({ label, value }: { label: string; value: string }) {
 
 function WeekCard({ week, href }: { week: ReportWeek; href: string }) {
   const state = weekState(week);
-  return <Link href={href} className="rounded-2xl border border-[var(--border-soft)] p-4">
+  return <Link href={href} className="glass-inset interactive-card rounded-2xl p-4">
     <div className="flex items-center justify-between gap-3"><strong>{he.report.week} {week.number}</strong><span className={`rounded-full px-3 py-1 text-xs font-bold ${state.className}`}>{state.label}</span></div>
     <dl className="mt-3 grid grid-cols-3 gap-2 text-center"><Definition label={he.report.presence} value={formatMinutes(week.workedMinutes + week.creditedMinutes)} /><Definition label={he.report.target} value={formatMinutes(week.expectedMinutes)} /><Definition label={he.report.difference} value={formatMinutes(week.balanceMinutes)} /></dl>
   </Link>;

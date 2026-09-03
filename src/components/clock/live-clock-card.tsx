@@ -72,5 +72,5 @@ export function LiveClockCard({ activeClockIn, workedMinutes = 0, expectedMinute
 
 function Metric({ label, value, tone }: { label: string; value: string; tone?: "success" | "error" }) {
   const toneClass = tone === "success" ? "text-[var(--success)]" : tone === "error" ? "text-[var(--error)]" : "";
-  return <div className="min-w-0 rounded-2xl bg-white/75 p-3"><p className="muted truncate text-xs">{label}</p><p className={`metric-value mt-1 truncate font-bold ${toneClass}`}>{value}</p></div>;
+  return <div className="glass-inset min-w-0 rounded-2xl p-3"><p className="muted truncate text-xs">{label}</p><p className={`metric-value mt-1 truncate font-bold ${toneClass}`}>{value}</p></div>;
 }
