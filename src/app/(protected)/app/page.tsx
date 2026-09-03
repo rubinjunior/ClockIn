@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { requireUser } from "@/lib/supabase/session";
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { measureServerTask } from "@/lib/performance/server-timing";
 import { demoEntries, demoReportRows, isDemoMode } from "@/lib/demo";
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
@@ -107,10 +108,8 @@ export default async function DashboardPage() {
     const monthStartsAt = fromZonedTime(monthStart + "T00:00:00", timezone).toISOString();
     const tomorrowStartsAt = fromZonedTime(format(addDays(localNow, 1), "yyyy-MM-dd") + "T00:00:00", timezone).toISOString();
 
-    const [activeResult, recentResult, weekResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult] = await Promise.all([
-      supabase.from("time_entries").select("clock_in").is("clock_out", null).is("deleted_at", null).maybeSingle(),
-      supabase.from("time_entries").select("id,clock_in,clock_out,category_id,note").not("clock_out", "is", null).is("deleted_at", null).order("clock_in", { ascending: false }).limit(4),
-      supabase.rpc("monthly_report", { month_start: weekStart, month_end: today, include_future: false }),
+    const [recentResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult] = await measureServerTask("dashboard-data", Promise.all([
+      supabase.from("time_entries").select("id,clock_in,clock_out,category_id,note").is("deleted_at", null).order("clock_in", { ascending: false }).limit(20),
       supabase.from("leave_balance_adjustments").select("leave_type,minutes").lte("effective_date", today),
       supabase.from("reminder_settings").select("reminder_type,local_time,timezone,weekdays").eq("enabled", true),
       supabase.from("leave_entries").select("leave_type,start_date,end_date,partial_minutes").eq("status", "approved").lte("start_date", today),
@@ -120,11 +119,11 @@ export default async function DashboardPage() {
       supabase.rpc("monthly_report", { month_start: monthStart, month_end: today, include_future: false }),
       supabase.from("employment_terms").select("effective_from,effective_to,compensation_enabled,mode,hourly_rate,monthly_salary").lte("effective_from", today).or(`effective_to.is.null,effective_to.gte.${monthStart}`).order("effective_from"),
       supabase.from("time_entries").select("id,clock_in,clock_out").gte("clock_in", monthStartsAt).lt("clock_in", tomorrowStartsAt).is("deleted_at", null).order("clock_in"),
-    ]);
-    requireSuccessfulQueries("dashboard", [activeResult, recentResult, weekResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult]);
+    ]));
+    requireSuccessfulQueries("dashboard", [recentResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult]);
 
-    active = activeResult.data;
-    recent = recentResult.data ?? [];
+    active = recentResult.data?.find((entry) => !entry.clock_out) ?? null;
+    recent = (recentResult.data ?? []).filter((entry) => Boolean(entry.clock_out)).slice(0, 4);
     categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
     const calendarRules = (await calendarRulesPromise).flat();
     const leaveRows: LeaveEntryForBalance[] = (leavesResult.data ?? []).map((entry) => ({ leaveType: entry.leave_type as "vacation" | "sick", startDate: entry.start_date, endDate: entry.end_date, partialMinutes: entry.partial_minutes }));
@@ -173,20 +172,7 @@ export default async function DashboardPage() {
     }));
     compensation = estimateMonthlyCompensation(compensationDays, compensationTerms, false);
 
-    const weekDays = applyIsraelCalendar((weekResult.data ?? []).map((row: DashboardReportRow) => ({
-      date: row.work_date,
-      expectedMinutes: Number(row.expected_minutes) || 0,
-      workedMinutes: completedWorkedMinutes(row.worked_minutes, row.first_clock_in, row.last_clock_out),
-      creditedAbsenceMinutes: Number(row.credited_absence_minutes) || 0,
-      manualAdjustmentMinutes: Number(row.manual_adjustment_minutes) || 0,
-      finalBalanceMinutes: Number(row.final_balance_minutes) || 0,
-      missingMinutes: Number(row.missing_minutes) || 0,
-      overtimeMinutes: Number(row.overtime_minutes) || 0,
-      sessions: Number(row.sessions) || 0,
-      future: row.work_date > today,
-      holidayLabel: row.holiday_label ?? null,
-      shortenedDay: Boolean(row.shortened_day),
-    })), calendarRules, false);
+    const weekDays = monthDays.filter((row) => row.date >= weekStart);
 
     for (const row of weekDays) {
       weeklyWorked += row.workedMinutes;

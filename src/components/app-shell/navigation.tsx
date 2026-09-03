@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { FileChartColumn, Home, Logs, Settings } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { he } from "@/lib/i18n/he";
@@ -20,13 +20,15 @@ const items = [
 
 export function Navigation() {
   const pathname = usePathname();
+  const router = useRouter();
+  const warm = (href: string) => router.prefetch(href);
   return (
     <>
       <nav aria-label={he.nav.mainLabel} className="app-bottom-nav no-print lg:hidden">
         {items.map(({ href, label, icon: Icon }) => {
           const active = href === "/app" ? pathname === href : pathname.startsWith(href);
           return (
-            <Link key={href} href={href} aria-current={active ? "page" : undefined} className="app-bottom-nav-link">
+            <Link key={href} href={href} prefetch aria-current={active ? "page" : undefined} className="app-bottom-nav-link" onPointerEnter={() => warm(href)} onFocus={() => warm(href)}>
               <span className="app-bottom-nav-icon"><Icon aria-hidden size={20} strokeWidth={active ? 2.35 : 2} /></span>
               <span>{label}</span>
               <NavPending />
@@ -42,7 +44,7 @@ export function Navigation() {
           {items.map(({ href, label, icon: Icon }) => {
             const active = href === "/app" ? pathname === href : pathname.startsWith(href);
             return (
-              <Link key={href} href={href} aria-current={active ? "page" : undefined} className="app-sidebar-link">
+              <Link key={href} href={href} prefetch aria-current={active ? "page" : undefined} className="app-sidebar-link" onPointerEnter={() => warm(href)} onFocus={() => warm(href)}>
                 <Icon aria-hidden size={20} strokeWidth={active ? 2.35 : 2} />
                 <span>{label}</span>
                 <NavPending />

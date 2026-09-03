@@ -9,6 +9,7 @@ import { SettingsHub, type SettingsSection, type SettingsSectionId } from "@/com
 import { WorkCategoriesSettings } from "@/components/settings/work-categories-settings";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
+import { measureServerTask } from "@/lib/performance/server-timing";
 import { requireUser } from "@/lib/supabase/session";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { isDemoMode } from "@/lib/demo";
@@ -61,14 +62,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     schedule = { id: "demo", name: "שגרת עבודה", effective_from: today, work_schedule_days: Array.from({ length: 7 }, (_, weekday) => ({ weekday, is_workday: weekday <= 4, expected_start_time: weekday <= 4 ? "08:30:00" : null, expected_end_time: weekday <= 4 ? "17:00:00" : null, target_minutes: weekday <= 4 ? 510 : 0 })) };
   } else {
     const [cachedProfile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
-    const results = await Promise.all([
+    const results = await measureServerTask("settings-data", Promise.all([
       supabase.from("reminder_settings").select("reminder_type,enabled,local_time"),
       supabase.from("employment_terms").select("mode,hourly_rate,monthly_salary,effective_from").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("leave_entries").select("id,leave_type,start_date,end_date").eq("status", "approved").order("start_date", { ascending: false }).limit(5),
       supabase.from("calendar_exceptions").select("id,exception_date,exception_type,name,target_minutes").order("exception_date", { ascending: false }).limit(8),
       supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
       supabase.from("work_schedule_versions").select("id,name,effective_from,work_schedule_days(weekday,is_workday,expected_start_time,expected_end_time,target_minutes)").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
-    ]);
+    ]));
     requireSuccessfulQueries("settings", results);
     profile = cachedProfile;
     reminders = results[0].data;

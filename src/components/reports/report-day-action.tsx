@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useId, useRef, useState, useTransition } from "react";
 import { CalendarDays, Palmtree, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { cancelReportVacation, saveReportVacation } from "@/actions/report-leave-actions";
 import { EntryEditorTrigger } from "@/components/entries/entry-editor";
 import { formatMinutes } from "@/lib/formatting";
@@ -74,7 +73,6 @@ function DayActionDialogs({ chooserRef, vacationDialogRef, selection, onClose, o
   onClose: () => void;
   onResult: (result: { ok: boolean; message: string } | null) => void;
 }) {
-  const router = useRouter();
   const chooserTitleId = useId();
   const vacationTitleId = useId();
   const [duration, setDuration] = useState<"full" | "partial">(selection.vacation?.partialMinutes == null ? "full" : "partial");
@@ -107,7 +105,6 @@ function DayActionDialogs({ chooserRef, vacationDialogRef, selection, onClose, o
       if (result.ok) {
         vacationDialogRef.current?.close();
         onClose();
-        router.refresh();
       }
     });
   }
@@ -121,7 +118,6 @@ function DayActionDialogs({ chooserRef, vacationDialogRef, selection, onClose, o
       if (result.ok) {
         vacationDialogRef.current?.close();
         onClose();
-        router.refresh();
       }
     });
   }

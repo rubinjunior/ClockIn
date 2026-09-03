@@ -2,13 +2,11 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { CircleStop, Play, TimerReset } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { startClock, stopClock } from "@/actions/clock-actions";
 import { formatDuration, formatMinutes, formatTime } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 
 export function LiveClockCard({ activeClockIn, workedMinutes = 0, expectedMinutes = 0 }: { activeClockIn?: string | null; workedMinutes?: number; expectedMinutes?: number }) {
-  const router = useRouter();
   const [clockIn, setClockIn] = useState(activeClockIn ?? null);
   const [now, setNow] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
@@ -31,14 +29,16 @@ export function LiveClockCard({ activeClockIn, workedMinutes = 0, expectedMinute
   const balance = currentWorked - expectedMinutes;
 
   function toggle() {
+    const previousClockIn = clockIn;
+    const optimisticClockIn = previousClockIn ? null : new Date().toISOString();
+    setClockIn(optimisticClockIn);
+    setNow(Date.now());
+    setFeedback(null);
     startTransition(async () => {
-      setFeedback(null);
-      const result = clockIn ? await stopClock() : await startClock();
+      const result = previousClockIn ? await stopClock() : await startClock();
       setFeedback({ ok: result.ok, message: result.message });
-      if (result.ok) {
-        setClockIn(clockIn ? null : String(result.entry?.clock_in ?? new Date().toISOString()));
-        router.refresh();
-      }
+      if (!result.ok) setClockIn(previousClockIn);
+      else if (!previousClockIn) setClockIn(String(result.entry?.clock_in ?? optimisticClockIn));
     });
   }
 

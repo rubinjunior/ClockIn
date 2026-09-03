@@ -133,6 +133,20 @@ test("ימים שלא סומנו כימי עבודה מוצגים ללא תקן,
   const missingReport = page.locator('[data-date="2026-07-02"]:visible').getByText("חסר דיווח", { exact: true });
   await expect(missingReport).toHaveCSS("background-color", "rgb(255, 250, 250)");
 });
+test("חג וערב חג מוצגים בשורת לבנדר ובתג תואם", async ({ page }) => {
+  await page.goto("/app/report?month=2025-09&view=list");
+  const holidayEve = page.locator('[data-date="2025-09-22"]:visible');
+  const holiday = page.locator('[data-date="2025-09-23"]:visible');
+
+  await expect(holidayEve).toHaveAttribute("data-status", "shortened");
+  await expect(holidayEve).toHaveCSS("background-color", "rgb(248, 244, 255)");
+  await expect(holidayEve.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(240, 235, 255)");
+
+  await expect(holiday).toHaveAttribute("data-status", "holiday");
+  await expect(holiday).toHaveCSS("background-color", "rgb(244, 239, 255)");
+  await expect(holiday.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(233, 224, 255)");
+});
+
 test("ביום עתידי דיווח שעות חסום אך יום חופשה זמין", async ({ page }) => {
   let futureWorkday = shiftDate(israelToday(), 1);
   while (new Date(futureWorkday + "T12:00:00Z").getUTCDay() > 4) futureWorkday = shiftDate(futureWorkday, 1);

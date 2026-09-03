@@ -10,6 +10,7 @@ import { EntryEditorProvider } from "@/components/entries/entry-editor";
 import { ReportEntryPicker } from "@/components/reports/report-entry-picker";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
+import { measureServerTask } from "@/lib/performance/server-timing";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { summarizeCategorizedSessions } from "@/lib/reports/category-summary";
 import { formatMinutes, formatTime } from "@/lib/formatting";
@@ -119,7 +120,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     const startsAt = fromZonedTime(start + "T00:00:00", timezone).toISOString();
     const endsAt = fromZonedTime(endExclusiveDate.toISOString().slice(0, 10) + "T00:00:00", timezone).toISOString();
 
-    const [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult] = await Promise.all([
+    const [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult] = await measureServerTask("report-data", Promise.all([
       supabase.rpc("monthly_report", { month_start: start, month_end: end, include_future: true }),
       supabase.from("leave_entries").select("id,leave_type,start_date,end_date,partial_minutes,note").eq("status", "approved").lte("start_date", end).gte("end_date", start),
       supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
@@ -127,7 +128,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       supabase.from("time_entries").select("clock_in").gte("clock_in", startsAt).lt("clock_in", endsAt).is("clock_out", null).is("deleted_at", null),
       supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes,expected_start_time)").order("effective_from"),
       supabase.from("calendar_exceptions").select("exception_date,exception_type,target_minutes"),
-    ]);
+    ]));
     requireSuccessfulQueries("report", [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult]);
 
     days = (reportResult.data ?? []).map((row: {
@@ -337,7 +338,7 @@ function ListView({ focusDate, days, statusByDate, filtered, entriesByDate, vaca
               data-date={day.date}
               data-status={status}
               key={day.date}
-              className={`card grid grid-cols-2 gap-3 p-4 md:rounded-none md:border-x-0 md:border-b-0 md:p-0 md:shadow-none md:grid ${grid}${status === "holiday" ? " report-row-holiday" : ""}`}
+              className={`card grid grid-cols-2 gap-3 p-4 md:rounded-none md:border-x-0 md:border-b-0 md:p-0 md:shadow-none md:grid ${grid}${status === "holiday" ? " report-row-holiday" : status === "shortened" ? " report-row-shortened" : ""}`}
             >
               <div role="cell" data-cell="date" className="text-start md:p-3">
                 <span className="muted block text-xs md:hidden">{he.report.date}</span>
@@ -390,8 +391,10 @@ function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate
         {days.map((day) => {
           const entries = entriesByDate[day.date] ?? [];
           const categoryMinutes = categoryByDate[day.date] ?? {};
+          const status = statusByDate[day.date];
+          const calendarTone = status === "holiday" ? "report-row-holiday" : status === "shortened" ? "report-row-shortened" : day.future ? "bg-[var(--background)] text-[var(--text-secondary)]" : "bg-white";
           return (
-            <article key={day.date} className={"min-h-24 overflow-hidden border-b border-s border-[var(--border-soft)] p-1.5 sm:min-h-32 sm:p-2 " + (day.future ? "bg-[var(--background)] text-[var(--text-secondary)]" : "bg-white")}>
+            <article key={day.date} data-status={status} className={`min-h-24 overflow-hidden border-b border-s border-[var(--border-soft)] p-1.5 sm:min-h-32 sm:p-2 ${calendarTone}`}>
               <div className="flex items-start justify-between gap-1">
                 <time className="font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
                 <ReportDayAction date={day.date} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} />
