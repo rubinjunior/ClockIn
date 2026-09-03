@@ -10,7 +10,7 @@ test("מערכת העיצוב נשארת תקינה ברוחב 375px", async ({ 
   }));
   expect(visualState.fits).toBe(true);
   expect(visualState.primary).toBe("#6840d0");
-  expect(visualState.font).toContain("Rubik");
+  expect(visualState.font).toContain("Noto Sans Hebrew");
   const clockAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "היום שלך" }) }).getByRole("button");
   const box = await clockAction.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
