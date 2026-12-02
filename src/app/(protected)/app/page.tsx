@@ -1,9 +1,9 @@
 import { addDays, format, startOfDay, subDays } from "date-fns";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
-import { ChevronLeft, Settings } from "lucide-react";
+import { BellRing, CalendarRange, ChevronLeft, Palmtree, Scale, Settings, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { LiveClockCard } from "@/components/clock/live-clock-card";
+import { LiveClockCard, type ClockCategory } from "@/components/clock/live-clock-card";
 import { EntryEditorProvider, EntryEditorTrigger } from "@/components/entries/entry-editor";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
 import { WeekBoard, type WeekBoardBlock, type WeekBoardDay, type WeekBoardLegendItem } from "@/components/dashboard/week-board";
@@ -71,7 +71,7 @@ export default async function DashboardPage() {
   const monthStart = today.slice(0, 7) + "-01";
   const user = await requireUser();
   let profile: { username: string; timezone: string } | null = null;
-  let active: { clock_in: string } | null = null;
+  let active: { clock_in: string; category_id?: string | null } | null = null;
   let recent: Array<{ id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null }> = [];
   let categories: EntryFormCategory[] = [];
   let weeklyWorked = 0;
@@ -90,7 +90,7 @@ export default async function DashboardPage() {
   if (isDemoMode()) {
     profile = { username: user.user_metadata.username, timezone: "Asia/Jerusalem" };
     const activeValue = (await cookies()).get("clockin_demo_active")?.value;
-    active = activeValue ? { clock_in: activeValue } : null;
+    active = activeValue ? { clock_in: activeValue, category_id: (await cookies()).get("clockin_demo_category")?.value ?? null } : null;
     recent = demoEntries().map((entry) => ({ id: entry.id, clock_in: entry.clockIn, clock_out: entry.clockOut, category_id: entry.categoryId ?? null, note: entry.note ?? null }));
     weeklyWorked = recent.reduce((total, entry) => total + (entry.clock_out ? Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60000) : 0), 0);
     const demoDays = demoReportRows(today.slice(0, 7));
@@ -102,8 +102,8 @@ export default async function DashboardPage() {
     const localNow = toZonedTime(now, "Asia/Jerusalem");
     weekStart = format(subDays(localNow, localNow.getDay()), "yyyy-MM-dd");
     categories = demoCategories();
-    weekEntries = demoWeekEntries(weekStart, today, now);
-    if (active) weekEntries.push({ id: "demo-active", clock_in: active.clock_in, clock_out: null, category_id: categories[0].id, note: null });
+    weekEntries = demoWeekEntries(weekStart, today);
+    if (active) weekEntries.push({ id: "demo-active", clock_in: active.clock_in, clock_out: null, category_id: active.category_id ?? null, note: null });
     for (const entry of weekEntries.filter((item) => item.clock_out)) {
       const minutes = Math.round((new Date(entry.clock_out!).getTime() - new Date(entry.clock_in).getTime()) / 60000);
       weeklyWorked += minutes;
@@ -232,6 +232,9 @@ export default async function DashboardPage() {
   const monthBalance = dashboardAnalytics.balanceToDateMinutes;
   const monthDone = dashboardAnalytics.workedToDateMinutes + dashboardAnalytics.creditedToDateMinutes + dashboardAnalytics.adjustmentToDateMinutes;
   const board = buildWeekBoard({ weekStart, today, now, timezone, entries: weekEntries, categories });
+  const clockCategories: ClockCategory[] = categories.map((category, index) => ({ id: category.id, name: category.name, tone: (index % 5) + 1, isActive: category.isActive }))
+    .filter((category) => category.isActive || category.id === active?.category_id)
+    .map(({ id, name, tone }) => ({ id, name, tone }));
 
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
@@ -244,15 +247,15 @@ export default async function DashboardPage() {
           </div>
         </header>
 
-        <LiveClockCard activeClockIn={active?.clock_in} workedMinutes={todayWorked} expectedMinutes={todayExpected} />
+        <LiveClockCard activeClockIn={active?.clock_in} activeCategoryId={active?.category_id ?? null} categories={clockCategories} workedMinutes={todayWorked} expectedMinutes={todayExpected} />
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label={he.dashboard.weeklySnapshot} role="group">
-          <StatCard tone={2} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)} · ${he.dashboard.weekRemaining} ${formatMinutes(weeklyRemaining)}` : he.dashboard.noWeeklyTarget} progress={weeklyExpected ? weeklyWorked / weeklyExpected : 0} progressLabel={he.dashboard.weeklyProgress} />
-          <StatCard tone={3} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} progress={dashboardAnalytics.targetToDateMinutes ? monthDone / dashboardAnalytics.targetToDateMinutes : 0} />
+          <StatCard tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)} · ${he.dashboard.weekRemaining} ${formatMinutes(weeklyRemaining)}` : he.dashboard.noWeeklyTarget} progress={weeklyExpected ? weeklyWorked / weeklyExpected : 0} progressLabel={he.dashboard.weeklyProgress} />
+          <StatCard tone={3} icon={Scale} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} progress={dashboardAnalytics.targetToDateMinutes ? monthDone / dashboardAnalytics.targetToDateMinutes : 0} />
           {compensation.visible
-            ? <StatCard tone={5} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} progress={dashboardAnalytics.fullTargetMinutes ? monthDone / dashboardAnalytics.fullTargetMinutes : 0} />
-            : <StatCard tone={5} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />}
-          <StatCard tone={4} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} />
+            ? <StatCard tone={5} icon={Wallet} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} progress={dashboardAnalytics.fullTargetMinutes ? monthDone / dashboardAnalytics.fullTargetMinutes : 0} />
+            : <StatCard tone={5} icon={Palmtree} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />}
+          <StatCard tone={4} icon={BellRing} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} />
         </div>
 
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -275,18 +278,21 @@ export default async function DashboardPage() {
   );
 }
 
-function StatCard({ tone, label, value, detail, progress, progressLabel }: { tone: number; label: string; value: string; detail?: string; progress?: number; progressLabel?: string }) {
+function StatCard({ tone, icon: Icon, label, value, detail, progress, progressLabel }: { tone: number; icon: LucideIcon; label: string; value: string; detail?: string; progress?: number; progressLabel?: string }) {
   const percent = Math.max(0, Math.min(100, Math.round((progress ?? 0) * 100)));
   const barProps = progressLabel
     ? { role: "progressbar" as const, "aria-label": progressLabel, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent }
     : { "aria-hidden": true as const };
   return <article className={`stat-card tone-${tone}`}>
-    <div className="stat-card-body">
+    <div className="stat-card-head">
       <h3 className="stat-card-label">{label}</h3>
+      <span className="stat-card-icon" aria-hidden><Icon size={18} strokeWidth={2} /></span>
+    </div>
+    <div className="min-w-0">
       <p className="stat-card-value metric-value text-start">{value}</p>
       {detail && <p className="stat-card-detail" title={detail}>{detail}</p>}
     </div>
-    <span className="stat-card-bar" {...barProps}><span style={{ width: `${percent}%` }} /></span>
+    {progress !== undefined && <span className="stat-card-bar" {...barProps}><span style={{ width: `${percent}%` }} /></span>}
   </article>;
 }
 
@@ -354,20 +360,20 @@ function buildWeekBoard({ weekStart, today, now, timezone, entries, categories }
 
 function demoCategories(): EntryFormCategory[] {
   return [
-    { id: "demo-cat-dev", name: "פיתוח", isActive: true },
-    { id: "demo-cat-meet", name: "פגישות", isActive: true },
-    { id: "demo-cat-support", name: "תמיכה", isActive: true },
-    { id: "demo-cat-train", name: "הדרכה", isActive: true },
+    { id: "00000000-0000-4000-8000-0000000000c1", name: "פיתוח", isActive: true },
+    { id: "00000000-0000-4000-8000-0000000000c2", name: "פגישות", isActive: true },
+    { id: "00000000-0000-4000-8000-0000000000c3", name: "תמיכה", isActive: true },
+    { id: "00000000-0000-4000-8000-0000000000c4", name: "הדרכה", isActive: true },
   ];
 }
 
-function demoWeekEntries(weekStart: string, today: string, now: Date): BoardEntry[] {
+function demoWeekEntries(weekStart: string, today: string): BoardEntry[] {
   const plan: Array<[number, string, string, string]> = [
-    [0, "08:30", "12:00", "demo-cat-dev"], [0, "12:30", "13:30", "demo-cat-meet"], [0, "13:45", "17:15", "demo-cat-dev"],
-    [1, "09:00", "10:00", "demo-cat-meet"], [1, "10:00", "14:15", "demo-cat-support"], [1, "14:45", "18:00", "demo-cat-dev"],
-    [2, "08:15", "11:00", "demo-cat-train"], [2, "11:30", "15:50", "demo-cat-dev"],
-    [3, "08:40", "12:10", "demo-cat-dev"], [3, "13:00", "17:20", "demo-cat-support"],
-    [4, "09:10", "13:00", "demo-cat-dev"],
+    [0, "08:30", "12:00", "00000000-0000-4000-8000-0000000000c1"], [0, "12:30", "13:30", "00000000-0000-4000-8000-0000000000c2"], [0, "13:45", "17:15", "00000000-0000-4000-8000-0000000000c1"],
+    [1, "09:00", "10:00", "00000000-0000-4000-8000-0000000000c2"], [1, "10:00", "14:15", "00000000-0000-4000-8000-0000000000c3"], [1, "14:45", "18:00", "00000000-0000-4000-8000-0000000000c1"],
+    [2, "08:15", "11:00", "00000000-0000-4000-8000-0000000000c4"], [2, "11:30", "15:50", "00000000-0000-4000-8000-0000000000c1"],
+    [3, "08:40", "12:10", "00000000-0000-4000-8000-0000000000c1"], [3, "13:00", "17:20", "00000000-0000-4000-8000-0000000000c3"],
+    [4, "09:10", "13:00", "00000000-0000-4000-8000-0000000000c1"],
   ];
   const start = new Date(`${weekStart}T12:00:00Z`);
   return plan.flatMap(([offset, from, to, category], index) => {

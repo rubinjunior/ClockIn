@@ -46,3 +46,15 @@ test("הדאשבורד נשאר ללא גלילה אופקית במובייל ו
   await page.locator("html").evaluate((element) => element.classList.add("high-readability"));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+test("בוחרים קטגוריה לפני התחלת עבודה והיא נשמרת על המשמרת", async ({ page }) => {
+  await page.goto("/app");
+  const meetings = page.getByRole("radio", { name: "פגישות" });
+  await meetings.click();
+  await expect(meetings).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: /התחלת עבודה/ }).click();
+  await expect(page.getByRole("button", { name: "סיום עבודה" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "פגישות" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "סיום עבודה" }).click();
+  await expect(page.getByRole("button", { name: /התחלת עבודה/ })).toBeVisible();
+});
