@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { CircleStop, Play, TimerReset } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { CircleStop, Play } from "lucide-react";
 import { startClock, stopClock } from "@/actions/clock-actions";
 import { formatDuration, formatMinutes, formatTime } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 
 export function LiveClockCard({ activeClockIn, workedMinutes = 0, expectedMinutes = 0 }: { activeClockIn?: string | null; workedMinutes?: number; expectedMinutes?: number }) {
-  const router = useRouter();
   const [clockIn, setClockIn] = useState(activeClockIn ?? null);
   const [now, setNow] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
@@ -31,46 +29,48 @@ export function LiveClockCard({ activeClockIn, workedMinutes = 0, expectedMinute
   const balance = currentWorked - expectedMinutes;
 
   function toggle() {
+    const previousClockIn = clockIn;
+    const optimisticClockIn = previousClockIn ? null : new Date().toISOString();
+    setClockIn(optimisticClockIn);
+    setNow(Date.now());
+    setFeedback(null);
     startTransition(async () => {
-      setFeedback(null);
-      const result = clockIn ? await stopClock() : await startClock();
+      const result = previousClockIn ? await stopClock() : await startClock();
       setFeedback({ ok: result.ok, message: result.message });
-      if (result.ok) {
-        setClockIn(clockIn ? null : String(result.entry?.clock_in ?? new Date().toISOString()));
-        router.refresh();
-      }
+      if (!result.ok) setClockIn(previousClockIn);
+      else if (!previousClockIn) setClockIn(String(result.entry?.clock_in ?? optimisticClockIn));
     });
   }
 
-  return <section className="glass overflow-hidden rounded-[28px] p-5 sm:p-8" aria-labelledby="clock-title">
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <div className={"mb-3 flex items-center gap-2 text-sm font-bold " + (clockIn ? "text-[var(--success)]" : "text-[var(--text-secondary)]")}>
-          <span className={clockIn ? "status-dot is-active" : "size-2 rounded-full bg-[var(--surface-muted)]"}/>
-          {clockIn ? he.clock.active : he.clock.inactive}
+  const progress = expectedMinutes > 0 ? Math.min(100, Math.round((currentWorked / expectedMinutes) * 100)) : 0;
+
+  return <section className={`clock-hero ${clockIn ? "is-active" : "is-idle"}`} aria-labelledby="clock-title">
+    <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-center lg:gap-8">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <h2 id="clock-title" className="flex items-center gap-2 font-semibold">
+            <span className={clockIn ? "live-dot" : "size-2 rounded-full bg-[var(--line)]"} aria-hidden />
+            {he.dashboard.title}
+            <span className={clockIn ? "font-normal opacity-90" : "muted font-normal"}>· {clockIn ? he.clock.active : he.clock.inactive}</span>
+          </h2>
+          {clockIn && <span className="opacity-90">{he.clock.startedAt} <b className="metric-value">{formatTime(clockIn)}</b></span>}
         </div>
-        <h2 id="clock-title" className="text-lg font-bold">{he.dashboard.title}</h2>
+        <time className={`clock-hero-time metric-value mt-2 block text-start ${clockIn ? "" : "text-[#c3c8dc]"}`} dateTime={clockIn ? `PT${elapsed}S` : undefined}>{formatDuration(elapsed)}</time>
+        <dl className={`mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm ${clockIn ? "opacity-95" : "muted"}`}>
+          <div className="flex gap-1.5"><dt>{he.clock.today}</dt><dd className="metric-value font-semibold">{formatMinutes(currentWorked)}</dd></div>
+          <div className="flex gap-1.5"><dt>{he.clock.expected}</dt><dd className="metric-value font-semibold">{formatMinutes(expectedMinutes)}</dd></div>
+          <div className="flex gap-1.5"><dt>{he.clock.balance}</dt><dd className={`metric-value font-semibold ${!clockIn ? (balance < 0 ? "text-[var(--error)]" : "text-[var(--success)]") : ""}`}>{formatMinutes(balance)}</dd></div>
+        </dl>
       </div>
-      <span className="clock-orbit" aria-hidden><TimerReset className="text-[var(--primary)]" size={24}/></span>
+      <div>
+        <button onClick={toggle} disabled={pending} className="hero-action">
+          {pending ? <span className="spinner" aria-hidden /> : clockIn ? <CircleStop aria-hidden size={20} /> : <Play aria-hidden size={20} />}
+          {pending ? he.clock.updating : clockIn ? he.clock.stop : he.clock.start}
+        </button>
+        {feedback && <p role={feedback.ok ? "status" : "alert"} className={`mt-2 rounded-xl px-3 py-2 text-center text-sm font-semibold ${feedback.ok ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--error-soft)] text-[var(--error)]"}`}>{feedback.message}</p>}
+      </div>
     </div>
-    <div className="py-8 text-center">
-      <time className="metric-value block text-5xl font-extrabold tracking-[-.05em] text-[var(--primary)] sm:text-7xl" dateTime={clockIn ? `PT${elapsed}S` : undefined}>{clockIn ? formatDuration(elapsed) : now ? new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit", hour12: false }).format(now) : "--:--"}</time>
-      {clockIn && <p className="muted mt-3">{he.clock.startedAt}: <b className="metric-value text-[var(--text-primary)]">{formatTime(clockIn)}</b></p>}
-    </div>
-    <div className="mb-6 grid grid-cols-3 gap-2 text-center">
-      <Metric label={he.clock.today} value={formatMinutes(currentWorked)}/>
-      <Metric label={he.clock.expected} value={formatMinutes(expectedMinutes)}/>
-      <Metric label={he.clock.balance} value={formatMinutes(balance)} tone={balance < 0 ? "error" : "success"}/>
-    </div>
-    <button onClick={toggle} disabled={pending} className={`w-full ${clockIn ? "button-danger" : "button-primary"}`}>
-      {pending ? <span className="spinner" aria-hidden /> : clockIn ? <CircleStop aria-hidden/> : <Play aria-hidden/>}
-      {pending ? he.clock.updating : clockIn ? he.clock.stop : he.clock.start}
-    </button>
-    {feedback && <p role={feedback.ok ? "status" : "alert"} className={`mt-3 rounded-2xl p-3 text-center text-sm font-bold ${feedback.ok ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--error-soft)] text-[var(--error)]"}`}>{feedback.message}</p>}
+    {expectedMinutes > 0 && <span className={`stat-card-bar ${clockIn ? "tone-1" : "tone-0"}`} style={clockIn ? undefined : { background: "var(--surface-muted)" }} role="progressbar" aria-label={he.clock.todayWorked} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%`, background: clockIn ? undefined : "var(--primary)" }} /></span>}
   </section>;
 }
 
-function Metric({ label, value, tone }: { label: string; value: string; tone?: "success" | "error" }) {
-  const toneClass = tone === "success" ? "text-[var(--success)]" : tone === "error" ? "text-[var(--error)]" : "";
-  return <div className="min-w-0 rounded-2xl bg-white/75 p-3"><p className="muted truncate text-xs">{label}</p><p className={`metric-value mt-1 truncate font-bold ${toneClass}`}>{value}</p></div>;
-}

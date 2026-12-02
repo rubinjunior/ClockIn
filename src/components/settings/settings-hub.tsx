@@ -81,7 +81,7 @@ export function SettingsHub({
                 onClick={() => chooseSection(section.id)}
                 aria-pressed={selected}
                 className={
-                  "group flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2 text-start transition-colors " +
+                  "settings-nav-item group flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2 text-start transition-colors " +
                   (selected
                     ? "bg-[var(--primary)] text-white shadow-sm"
                     : "bg-[var(--background)] text-[var(--text-primary)] hover:bg-[var(--primary-soft)]")

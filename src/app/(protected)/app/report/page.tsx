@@ -10,6 +10,7 @@ import { EntryEditorProvider } from "@/components/entries/entry-editor";
 import { ReportEntryPicker } from "@/components/reports/report-entry-picker";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
+import { measureServerTask } from "@/lib/performance/server-timing";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { summarizeCategorizedSessions } from "@/lib/reports/category-summary";
 import { formatMinutes, formatTime } from "@/lib/formatting";
@@ -119,7 +120,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     const startsAt = fromZonedTime(start + "T00:00:00", timezone).toISOString();
     const endsAt = fromZonedTime(endExclusiveDate.toISOString().slice(0, 10) + "T00:00:00", timezone).toISOString();
 
-    const [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult] = await Promise.all([
+    const [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult] = await measureServerTask("report-data", Promise.all([
       supabase.rpc("monthly_report", { month_start: start, month_end: end, include_future: true }),
       supabase.from("leave_entries").select("id,leave_type,start_date,end_date,partial_minutes,note").eq("status", "approved").lte("start_date", end).gte("end_date", start),
       supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
@@ -127,7 +128,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       supabase.from("time_entries").select("clock_in").gte("clock_in", startsAt).lt("clock_in", endsAt).is("clock_out", null).is("deleted_at", null),
       supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes,expected_start_time)").order("effective_from"),
       supabase.from("calendar_exceptions").select("exception_date,exception_type,target_minutes"),
-    ]);
+    ]));
     requireSuccessfulQueries("report", [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult]);
 
     days = (reportResult.data ?? []).map((row: {
@@ -266,15 +267,15 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <ReportDayActionProvider>
       <div className="grid gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
         <div><p className="muted text-sm">{he.report.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.report.title}</h1></div>
         <ReportActions month={month} />
       </header>
 
-      <section dir="ltr" className="card flex flex-wrap items-center justify-between gap-3 p-3">
-        <Link aria-label={he.report.nextMonth} className="grid size-12 place-items-center rounded-full bg-[var(--background)]" href={reportHref(shiftMonth(month, 1), view)}><ChevronLeft aria-hidden /></Link>
+      <section dir="ltr" className="card month-switcher flex flex-wrap items-center justify-between gap-3 p-3">
+        <Link aria-label={he.report.nextMonth} className="grid size-12 place-items-center rounded-full" href={reportHref(shiftMonth(month, 1), view)}><ChevronLeft aria-hidden /></Link>
         <div dir="rtl" className="text-center"><h2 className="text-xl font-extrabold">{monthLabel}</h2><Link className="text-sm font-bold text-[var(--primary)]" href={reportHref(current, view)}>{he.report.currentMonth}</Link></div>
-        <Link aria-label={he.report.previousMonth} className="grid size-12 place-items-center rounded-full bg-[var(--background)]" href={reportHref(shiftMonth(month, -1), view)}><ChevronRight aria-hidden /></Link>
+        <Link aria-label={he.report.previousMonth} className="grid size-12 place-items-center rounded-full" href={reportHref(shiftMonth(month, -1), view)}><ChevronRight aria-hidden /></Link>
       </section>
 
       <ReportOverview analytics={analytics} month={month} composition={composition} vacationMinutes={vacationToDateMinutes} />
@@ -283,9 +284,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-extrabold">{he.report.daily}</h2>
-          <div className="no-print flex rounded-full bg-[var(--surface-muted)] p-1" role="group" aria-label={he.report.chooseView}>
-            <Link href={reportHref(month, "list")} className={"flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-bold " + (view === "list" ? "bg-white text-[var(--primary)] shadow-sm" : "muted")}><LayoutList aria-hidden size={18} />{he.report.listView}</Link>
-            <Link href={reportHref(month, "calendar")} className={"flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-bold " + (view === "calendar" ? "bg-white text-[var(--primary)] shadow-sm" : "muted")}><CalendarDays aria-hidden size={18} />{he.report.calendarView}</Link>
+          <div className="segmented-control no-print" role="group" aria-label={he.report.chooseView}>
+            <Link href={reportHref(month, "list")} aria-current={view === "list" ? "page" : undefined} className="gap-2"><LayoutList aria-hidden size={18} />{he.report.listView}</Link>
+            <Link href={reportHref(month, "calendar")} aria-current={view === "calendar" ? "page" : undefined} className="gap-2"><CalendarDays aria-hidden size={18} />{he.report.calendarView}</Link>
           </div>
         </div>
 
@@ -337,7 +338,7 @@ function ListView({ focusDate, days, statusByDate, filtered, entriesByDate, vaca
               data-date={day.date}
               data-status={status}
               key={day.date}
-              className={`card grid grid-cols-2 gap-3 p-4 md:rounded-none md:border-x-0 md:border-b-0 md:p-0 md:shadow-none md:grid ${grid}${status === "holiday" ? " report-row-holiday" : ""}`}
+              className={`card grid grid-cols-2 gap-3 p-4 md:rounded-none md:border-x-0 md:border-b-0 md:p-0 md:shadow-none md:grid ${grid}${status === "holiday" ? " report-row-holiday" : status === "shortened" ? " report-row-shortened" : ""}`}
             >
               <div role="cell" data-cell="date" className="text-start md:p-3">
                 <span className="muted block text-xs md:hidden">{he.report.date}</span>
@@ -390,8 +391,10 @@ function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate
         {days.map((day) => {
           const entries = entriesByDate[day.date] ?? [];
           const categoryMinutes = categoryByDate[day.date] ?? {};
+          const status = statusByDate[day.date];
+          const calendarTone = status === "holiday" ? "report-row-holiday" : status === "shortened" ? "report-row-shortened" : day.future ? "bg-[var(--background)] text-[var(--text-secondary)]" : "bg-white";
           return (
-            <article key={day.date} className={"min-h-24 overflow-hidden border-b border-s border-[var(--border-soft)] p-1.5 sm:min-h-32 sm:p-2 " + (day.future ? "bg-[var(--background)] text-[var(--text-secondary)]" : "bg-white")}>
+            <article key={day.date} data-status={status} className={`min-h-24 overflow-hidden border-b border-s border-[var(--border-soft)] p-1.5 sm:min-h-32 sm:p-2 ${calendarTone}`}>
               <div className="flex items-start justify-between gap-1">
                 <time className="font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
                 <ReportDayAction date={day.date} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} />

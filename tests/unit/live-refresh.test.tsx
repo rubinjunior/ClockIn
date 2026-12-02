@@ -31,10 +31,10 @@ describe("LiveRefresh", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it("refreshes periodically so time-derived balances remain current", () => {
+  it("does not poll the whole application while it stays open", () => {
     render(<LiveRefresh />);
-    act(() => vi.advanceTimersByTime(60_000));
-    expect(refresh).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(180_000));
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("does not interrupt an open editing dialog", () => {
@@ -43,7 +43,8 @@ describe("LiveRefresh", () => {
     dialog.setAttribute("open", "");
     document.body.append(dialog);
 
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => vi.advanceTimersByTime(15_001));
+    document.dispatchEvent(new Event("visibilitychange"));
     expect(refresh).not.toHaveBeenCalled();
     dialog.remove();
   });

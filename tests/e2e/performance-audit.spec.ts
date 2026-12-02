@@ -1,18 +1,27 @@
 import { expect, test } from "@playwright/test";
 
-const routes = ["/app", "/app/entries", "/app/report", "/app/settings"] as const;
+const routes = [
+  { path: "/app", navLabel: "מעקב שעות", heading: "היום שלך" },
+  { path: "/app/entries", navLabel: "רישומים", heading: "דיווחי שעות" },
+  { path: "/app/report", navLabel: "דוח חודשי", heading: "דוח חודשי" },
+  { path: "/app/settings", navLabel: "הגדרות", heading: "הגדרות" },
+] as const;
 
 test("ניווט בין מסכי הליבה נותן משוב מהיר", async ({ page }) => {
-  await page.goto(routes[0]);
+  await page.goto(routes[0].path);
   const results: Record<string, number> = {};
 
   for (const route of routes.slice(1)) {
     const startedAt = performance.now();
-    await page.getByRole("link", { name: route === "/app/entries" ? "שעות" : route === "/app/report" ? "דוח" : "הגדרות" }).first().click();
-    await page.waitForURL((url) => url.pathname === route);
-    results[route] = Math.round(performance.now() - startedAt);
+    await page.getByRole("link", { name: route.navLabel, exact: true }).first().click();
+    await page.waitForURL((url) => url.pathname === route.path);
+    await expect(page.getByRole("heading", { name: route.heading, exact: true }).first()).toBeVisible();
+    await expect(page.locator(".route-loading")).toHaveCount(0);
+    results[route.path] = Math.round(performance.now() - startedAt);
   }
 
-  console.info("[navigation-timings]", results);
-  for (const duration of Object.values(results)) expect(duration).toBeLessThan(1_500);
+  console.info("[content-ready-navigation-timings]", results);
+  for (const duration of Object.values(results)) {
+    expect(duration, "click-to-content-ready exceeded the 1.5s budget").toBeLessThan(1_500);
+  }
 });

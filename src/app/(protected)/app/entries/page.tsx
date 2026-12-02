@@ -6,6 +6,7 @@ import type { EditableEntry, EntryFormCategory } from "@/components/entries/entr
 import { StopActiveEntryButton } from "@/components/entries/stop-active-entry-button";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
+import { measureServerTask } from "@/lib/performance/server-timing";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { formatLocalDate, formatMinutes, formatTime } from "@/lib/formatting";
 import { demoEntries, isDemoMode } from "@/lib/demo";
@@ -71,10 +72,10 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
     categories = [];
   } else {
     const [profile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
-    const [entriesResult, categoriesResult] = await Promise.all([
+    const [entriesResult, categoriesResult] = await measureServerTask("entries-data", Promise.all([
       supabase.from("time_entries").select("id,clock_in,clock_out,source,note,edit_reason,category_id,updated_at,created_at").gte("clock_in", startsAt).lt("clock_in", endsAt).is("deleted_at", null).order("clock_in", { ascending: false }),
       supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
-    ]);
+    ]));
     requireSuccessfulQueries("entries", [entriesResult, categoriesResult]);
     entries = entriesResult.data;
     error = entriesResult.error;
@@ -92,7 +93,7 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <div className="grid gap-6">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
           <div><p className="muted text-sm">{he.entries.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.entries.title}</h1></div>
           <EntryEditorTrigger ariaLabel={he.entries.add} showLabel />
         </header>

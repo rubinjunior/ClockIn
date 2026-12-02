@@ -10,7 +10,6 @@ import {
   useTransition,
 } from "react";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { useRouter } from "next/navigation";
 import { Clock3, Pencil, Plus, Trash2, X } from "lucide-react";
 import { deleteEntry, saveEntry } from "@/actions/entry-actions";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
@@ -86,7 +85,13 @@ export function EntryEditorTrigger({
   disabled = false,
   onBeforeOpen,
   variant = "primary",
+  className,
+  children,
+  style,
 }: EditorSelection & {
+  className?: string;
+  children?: React.ReactNode;
+  style?: React.CSSProperties;
   ariaLabel: string;
   showLabel?: boolean;
   labelOverride?: string;
@@ -101,15 +106,18 @@ export function EntryEditorTrigger({
     <button
       type="button"
       aria-label={ariaLabel}
-      className={showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"}
+      className={className ?? (showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]")}
+      style={style}
       disabled={disabled}
       onClick={() => {
         onBeforeOpen?.();
         context.open({ entry, initialDate });
       }}
     >
-      {entry ? <Pencil aria-hidden size={showLabel ? 20 : 17} /> : <Plus aria-hidden size={showLabel ? 20 : 17} />}
-      {showLabel && <span>{labelOverride ?? label}</span>}
+      {children ?? <>
+        {entry ? <Pencil aria-hidden size={showLabel ? 20 : 17} /> : <Plus aria-hidden size={showLabel ? 20 : 17} />}
+        {showLabel && <span>{labelOverride ?? label}</span>}
+      </>}
     </button>
   );
 }
@@ -128,7 +136,6 @@ function EntryDialog({
   onClose: () => void;
   onResult: (result: { ok: boolean; message: string }) => void;
 }) {
-  const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const titleId = useId();
   const [latestAllowedLocal, setLatestAllowedLocal] = useState("");
@@ -167,7 +174,6 @@ function EntryDialog({
       onResult({ ok: result.ok, message: result.message ?? "" });
       if (result.ok) {
         close();
-        router.refresh();
       }
     });
   }
@@ -186,7 +192,6 @@ function EntryDialog({
       onResult({ ok: result.ok, message: result.message });
       if (result.ok) {
         close();
-        router.refresh();
       }
     });
   }

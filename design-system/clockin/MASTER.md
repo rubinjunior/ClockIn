@@ -1,4 +1,33 @@
 # Design System Master File
+> **ACTIVE SPEC — Neon Glassmorphism (2026-09-03). This section supersedes conflicting legacy guidance below.**
+
+## Visual direction
+
+- Deep indigo canvas with restrained cyan, violet, and magenta radial light fields inspired by the approved references.
+- Use frosted glass for structural surfaces: cards, navigation, dialogs, controls, and summary panels.
+- Active palette: primary `#B79AFF`, cyan accent `#48D9F2`, magenta CTA accents, near-white ink `#F8F5FF`.
+- Glass recipe: deep violet at 56–90% opacity, 15–24px blur, subtle saturation, translucent white border, black-violet shadow, top inset highlight.
+- Never stack decorative glass layers where a plain layout is clearer. Status colors retain their semantic meaning.
+- Desktop navigation is a floating glass sidebar; mobile navigation is a floating bottom glass dock.
+- Icons use Lucide line icons. Active navigation icons sit in a violet-to-magenta gradient glass tile.
+- Logo mark uses a cyan-violet-magenta gradient, a translucent face, and a subtle glow.
+
+## Typography
+
+- UI font: Noto Sans Hebrew for Hebrew and Latin.
+- Body: 16px, line-height 1.55, near-white text with at least WCAG AA contrast.
+- Headings: compact line height, slightly tightened tracking, balanced wrapping, no decorative serif.
+- Secondary text must remain at least `#615B73` on the light background.
+
+## Shape, motion, and accessibility
+
+- Cards: 22px radius on mobile, 26px on larger screens.
+- Inputs and buttons: 16px radius; interactive targets remain at least 44px high.
+- Hover raises interactive cards by 4px; press scales buttons to 98%.
+- Motion stays subtle and short (180–280ms) and is disabled by `prefers-reduced-motion`.
+- Focus rings are always visible. Do not communicate status with color alone.
+- Keep layouts RTL-first, horizontally stable at 375px, tablet, and desktop.
+
 
 > **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.

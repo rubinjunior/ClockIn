@@ -23,7 +23,7 @@ test("הדאשבורד מציג פעולה יומית לפני מידע משני
   const week = page.getByRole("heading", { name: "התקדמות השבוע" });
   await expect(clock).toBeVisible();
   await expect(week).toBeVisible();
-  expect((await clock.boundingBox())?.y ?? 0).toBeLessThan((await page.getByRole("heading", { name: "דיווחים אחרונים" }).boundingBox())?.y ?? 0);
+  expect((await clock.boundingBox())?.y ?? 0).toBeLessThan((await page.getByRole("heading", { name: "השבוע שלי", exact: true }).first().boundingBox())?.y ?? 0);
   await expect(page.getByRole("progressbar", { name: "התקדמות השבוע" })).toHaveAttribute("aria-valuenow", /\d+/);
   await expect(page.locator("dialog")).toHaveCount(0);
 });

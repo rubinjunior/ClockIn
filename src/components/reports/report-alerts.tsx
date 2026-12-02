@@ -47,19 +47,19 @@ function AlertRow({ alert, analytics, month, groupCount = 1 }: { alert: ReportAl
           ? he.report.openWeek
           : he.report.openEntries;
   const tone = alert.severity === "critical"
-    ? "border-[var(--error)]/20 bg-[var(--error-soft)] text-[var(--error)]"
+    ? "text-[var(--error)]"
     : alert.severity === "warning"
-      ? "border-[var(--warning)]/20 bg-[var(--warning-soft)] text-[var(--warning)]"
-      : "border-[var(--primary)]/15 bg-[var(--primary-soft)] text-[var(--primary)]";
+      ? "text-[var(--warning)]"
+      : "text-[var(--primary)]";
 
   return (
-    <Link href={href} className={`group flex min-h-16 items-center gap-3 rounded-2xl border p-3 transition-transform hover:-translate-y-0.5 ${tone}`}>
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/75"><AlertIcon severity={alert.severity} /></span>
+    <Link href={href} className="group flex min-h-14 items-center gap-3 rounded-xl bg-[var(--surface-muted)] p-2.5 transition-colors hover:bg-[var(--primary-soft)]">
+      <span className={`grid size-9 shrink-0 place-items-center rounded-full bg-white ${tone}`}><AlertIcon severity={alert.severity} /></span>
       <span className="min-w-0 flex-1">
-        <strong className="block text-sm">{title}</strong>
+        <strong className="block text-sm font-semibold">{title}</strong>
         <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">{detail}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-1 text-xs font-bold">{action}<ArrowLeft aria-hidden size={15} /></span>
+      <span className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[var(--primary)]">{action}<ArrowLeft aria-hidden size={15} /></span>
     </Link>
   );
 }
@@ -73,15 +73,16 @@ export function ReportAlerts({ analytics, month }: { analytics: ReportAnalytics;
   const hiddenAlerts = groupedAlerts.slice(5);
 
   return (
-    <section className="card p-5 sm:p-6" aria-labelledby="dashboard-alerts-title">
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--warning-soft)] text-[var(--warning)]"><AlertTriangle aria-hidden /></span>
-        <div><h2 id="dashboard-alerts-title" className="text-xl font-extrabold">{he.report.alertsTitle}</h2><p className="muted mt-1 text-sm">{he.report.alertsDescription}</p></div>
+    <section className="card p-5" aria-labelledby="dashboard-alerts-title">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="dashboard-alerts-title" className="text-base font-semibold">{he.report.alertsTitle}</h2>
+        {analytics.alerts.length > 0 && <span className="muted text-xs">{analytics.alerts.length}</span>}
       </div>
+      <p className="muted mt-0.5 text-sm">{he.report.alertsDescription}</p>
       {analytics.alerts.length === 0 ? (
-        <div className="mt-5 flex min-h-20 items-center gap-3 rounded-2xl bg-[var(--success-soft)] p-4 text-[var(--success)]"><CircleCheckBig aria-hidden /><strong>{he.report.noAlerts}</strong></div>
+        <div className="mt-4 flex min-h-14 items-center gap-3 rounded-xl bg-[var(--success-soft)] p-4 text-[var(--success)]"><CircleCheckBig aria-hidden /><strong>{he.report.noAlerts}</strong></div>
       ) : (
-        <div className="mt-5 grid gap-2">
+        <div className="mt-4 grid gap-2">
           {visibleAlerts.map((alert) => <AlertRow key={alert.id} alert={alert} analytics={analytics} month={month} groupCount={alert.kind === "missingReport" ? missingReportAlerts.length : 1} />)}
           {hiddenAlerts.length > 0 && <details className="rounded-2xl border border-[var(--border-soft)] p-3"><summary className="cursor-pointer font-bold text-[var(--primary)]">{he.report.moreAlerts} ({hiddenAlerts.length})</summary><div className="mt-3 grid gap-2">{hiddenAlerts.map((alert) => <AlertRow key={alert.id} alert={alert} analytics={analytics} month={month} groupCount={alert.kind === "missingReport" ? missingReportAlerts.length : 1} />)}</div></details>}
         </div>
