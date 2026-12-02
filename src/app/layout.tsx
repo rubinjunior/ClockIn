@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_Hebrew } from "next/font/google";
+import { Rubik } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegistration } from "@/components/shared/service-worker-registration";
 
-const notoSansHebrew = Noto_Sans_Hebrew({
+const rubik = Rubik({
   subsets: ["hebrew", "latin"],
   variable: "--font-ui",
   display: "swap",
@@ -20,8 +20,8 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#110822" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#eef1f8" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="he" dir="rtl" className={notoSansHebrew.variable}><body><a className="skip-link" href="#main-content">דילוג לתוכן הראשי</a>{children}<ServiceWorkerRegistration /></body></html>;
+  return <html lang="he" dir="rtl" className={rubik.variable}><body><a className="skip-link" href="#main-content">דילוג לתוכן הראשי</a>{children}<ServiceWorkerRegistration /></body></html>;
 }

@@ -85,7 +85,13 @@ export function EntryEditorTrigger({
   disabled = false,
   onBeforeOpen,
   variant = "primary",
+  className,
+  children,
+  style,
 }: EditorSelection & {
+  className?: string;
+  children?: React.ReactNode;
+  style?: React.CSSProperties;
   ariaLabel: string;
   showLabel?: boolean;
   labelOverride?: string;
@@ -100,15 +106,18 @@ export function EntryEditorTrigger({
     <button
       type="button"
       aria-label={ariaLabel}
-      className={showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]"}
+      className={className ?? (showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]")}
+      style={style}
       disabled={disabled}
       onClick={() => {
         onBeforeOpen?.();
         context.open({ entry, initialDate });
       }}
     >
-      {entry ? <Pencil aria-hidden size={showLabel ? 20 : 17} /> : <Plus aria-hidden size={showLabel ? 20 : 17} />}
-      {showLabel && <span>{labelOverride ?? label}</span>}
+      {children ?? <>
+        {entry ? <Pencil aria-hidden size={showLabel ? 20 : 17} /> : <Plus aria-hidden size={showLabel ? 20 : 17} />}
+        {showLabel && <span>{labelOverride ?? label}</span>}
+      </>}
     </button>
   );
 }

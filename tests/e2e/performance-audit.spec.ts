@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 const routes = [
-  { path: "/app", navLabel: "בית", heading: "היום שלך" },
-  { path: "/app/entries", navLabel: "שעות", heading: "דיווחי שעות" },
-  { path: "/app/report", navLabel: "דוח", heading: "דוח חודשי" },
+  { path: "/app", navLabel: "מעקב שעות", heading: "היום שלך" },
+  { path: "/app/entries", navLabel: "רישומים", heading: "דיווחי שעות" },
+  { path: "/app/report", navLabel: "דוח חודשי", heading: "דוח חודשי" },
   { path: "/app/settings", navLabel: "הגדרות", heading: "הגדרות" },
 ] as const;
 

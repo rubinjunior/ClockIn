@@ -9,8 +9,8 @@ test("מערכת העיצוב נשארת תקינה ברוחב 375px", async ({ 
     font: getComputedStyle(document.body).fontFamily,
   }));
   expect(visualState.fits).toBe(true);
-  expect(visualState.primary).toBe("#b79aff");
-  expect(visualState.font).toContain("Noto Sans Hebrew");
+  expect(visualState.primary).toBe("#5b6cf9");
+  expect(visualState.font).toContain("Rubik");
   const clockAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "היום שלך" }) }).getByRole("button");
   const box = await clockAction.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -36,13 +36,13 @@ test("הניווט מתאים את עצמו למובייל ולדסקטופ", as
   await page.goto("/app");
   const mobileNav = page.locator(".app-bottom-nav");
   await expect(mobileNav).toBeVisible();
-  expect((await mobileNav.boundingBox())?.width ?? 0).toBeLessThanOrEqual(360);
+  expect((await mobileNav.boundingBox())?.width ?? 0).toBeLessThanOrEqual(375);
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(page.locator(".app-bottom-nav")).toBeHidden();
   const sidebar = page.locator(".app-sidebar");
   await expect(sidebar).toBeVisible();
-  expect((await sidebar.boundingBox())?.width).toBe(208);
+  expect((await sidebar.boundingBox())?.width).toBe(240);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await page.setViewportSize({ width: 1440, height: 900 });

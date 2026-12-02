@@ -78,7 +78,7 @@ export function DebugOverlay({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
 
   return (
-    <aside className="no-print fixed bottom-4 left-4 z-[1000]" dir="rtl">
+    <aside className="no-print fixed bottom-24 left-4 z-[1000] lg:bottom-4" dir="rtl">
       {open && (
         <div className="mb-3 flex max-h-[min(70dvh,560px)] w-[min(calc(100vw-2rem),390px)] flex-col overflow-hidden rounded-3xl border border-[var(--border-soft)] bg-white shadow-2xl">
           <header className="flex items-center justify-between border-b border-[var(--border-soft)] p-4">
