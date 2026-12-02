@@ -17,11 +17,8 @@ test("שלב חופשות מוביל לבדיקה ולא שולח את הטופ�
   await expect(page.getByRole("button", { name: "סיום והתחלה" })).toBeVisible();
 });
 
-test("לוח הדיבאג זמין רק למורשים ומציג מידע מסונן", async ({ page }) => {
-  await page.goto("/onboarding");
-  const toggle = page.getByRole("button", { name: "פתיחת דיבאג" });
-  await expect(toggle).toBeEnabled();
-  await toggle.evaluate((element: HTMLButtonElement) => element.click());
-  await expect(page.getByRole("heading", { name: "דיבאג מקומי" })).toBeVisible();
-  await expect(page.getByText("מוצג למנהלי המערכת בלבד")).toBeVisible();
+test("אין כפתור דיבאג צף באפליקציה", async ({ page }) => {
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "היום שלך" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "פתיחת דיבאג" })).toHaveCount(0);
 });

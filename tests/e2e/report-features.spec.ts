@@ -159,7 +159,7 @@ test("ביום עתידי דיווח שעות חסום אך יום חופשה ז
 });
 test("שכר משוער מוצג בבית ולא בדוח", async ({ page }) => {
   await page.goto("/app");
-  const compensationCard = page.getByRole("heading", { name: "שכר משוער החודש" }).locator("..");
+  const compensationCard = page.locator("article").filter({ has: page.getByRole("heading", { name: "שכר משוער החודש" }) });
   await expect(compensationCard.getByText(/₪/)).toBeVisible();
   await expect(compensationCard.getByText(/לפני ניכויים ותוספות/)).toBeVisible();
 

@@ -62,8 +62,8 @@ export function WeekBoard({ days, blocks, nowMinute, legend }: { days: WeekBoard
           {days.map((day, dayIndex) => (
             <div key={day.date} className={`week-col${day.isToday ? " is-today" : ""}${day.isOff ? " is-off" : ""}`}>
               {blocks.filter((block) => block.dayIndex === dayIndex).map((block) => {
-                const style = { top: top(block.startMinute) + 2, height: Math.max(26, ((block.endMinute - block.startMinute) / 60) * HOUR_PX - 4) };
-                const className = `week-block tone-${block.tone}${block.live ? " is-live" : ""}`;
+                const style = { top: top(block.startMinute) + 2, height: Math.max(26, ((block.endMinute - block.startMinute) / 60) * HOUR_PX - 4), animationDelay: `${dayIndex * 45}ms` };
+                const className = `week-block tone-${block.tone}${block.live ? " is-live" : ""}${block.tone === 0 ? " is-uncategorized" : ""}`;
                 return <div key={block.id} className="contents">
                   {block.editable
                     ? <EntryEditorTrigger entry={block.editable} ariaLabel={`${he.entries.edit}: ${block.title} ${clock(block.startMinute)}–${clock(block.endMinute)}`} className={className} style={style}><BlockContent block={block} /></EntryEditorTrigger>
