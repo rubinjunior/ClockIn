@@ -19,3 +19,4 @@ create index if not exists device_login_requests_expires_idx on public.device_lo
 alter table public.device_login_requests enable row level security;
 -- No policies on purpose: anon/authenticated roles get no access at all.
 revoke all on public.device_login_requests from anon, authenticated;
+grant select, insert, update, delete on public.device_login_requests to service_role;
