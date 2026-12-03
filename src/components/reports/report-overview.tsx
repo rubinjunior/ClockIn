@@ -1,14 +1,5 @@
 import Link from "next/link";
-import {
-  BriefcaseBusiness,
-  CalendarCheck2,
-  CalendarClock,
-  Gauge,
-  ListChecks,
-  Plus,
-  Target,
-  TrendingUp,
-} from "lucide-react";
+import { ChevronLeft, Plus } from "lucide-react";
 import { formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 import { buildReportAnalytics, type ReportWeek } from "@/lib/reports/analytics";
@@ -22,132 +13,105 @@ export type CompositionItem = {
   minutes: number;
   days: number;
   href: string;
+  /** 0–5 for work categories (stacked in the bar); undefined for extra views such as Friday or vacation. */
+  tone?: number;
 };
 
 function reportHref(month: string, params: Record<string, string>) {
-  const query = new URLSearchParams({ month, view: "list", ...params });
-  return "?" + query.toString();
+  return "?" + new URLSearchParams({ month, view: "list", ...params }).toString();
 }
 
 function weekState(week: ReportWeek) {
-  if (week.status === "current") return { label: he.report.weekCurrent, className: "bg-[var(--primary-soft)] text-[var(--primary)]" };
+  if (week.status === "current") return { label: he.report.weekCurrent, className: "bg-[var(--primary-soft)] text-[var(--primary-hover)]" };
   if (week.status === "future") return { label: he.report.weekFuture, className: "bg-[var(--surface-muted)] text-[var(--text-secondary)]" };
   return { label: he.report.weekCompleted, className: "bg-[var(--success-soft)] text-[var(--success)]" };
 }
 
-export function ReportOverview({
-  analytics,
-  month,
-  composition,
-  vacationMinutes,
-}: {
-  analytics: ReportAnalytics;
-  month: string;
-  composition: CompositionItem[];
-  vacationMinutes: number;
-}) {
+export function ReportOverview({ analytics, month, composition, vacationMinutes }: { analytics: ReportAnalytics; month: string; composition: CompositionItem[]; vacationMinutes: number }) {
   const positive = analytics.balanceToDateMinutes >= 0;
   const displayedWork = displayedWorkedMinutes(analytics.workedToDateMinutes, vacationMinutes);
-  const vacationDetail = vacationMinutes > 0 ? `(${formatMinutes(vacationMinutes)} ${he.report.vacationHoursIncluded})` : undefined;
+  const progressTarget = analytics.targetToDateMinutes || analytics.fullTargetMinutes;
+  const ratio = progressTarget > 0 ? Math.min(1, (analytics.workedToDateMinutes + analytics.creditedToDateMinutes) / progressTarget) : 0;
+  const categories = composition.filter((item) => item.tone !== undefined);
+  const extras = composition.filter((item) => item.tone === undefined);
+  const categoryTotal = categories.reduce((sum, item) => sum + item.minutes, 0);
 
   return (
-    <div className="grid gap-6">
-      <section className="card overflow-hidden p-5 sm:p-6" aria-labelledby="report-dashboard-title">
+    <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
+      <section className="card grid gap-4 p-5 sm:p-6 lg:col-span-2" aria-labelledby="report-dashboard-title">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-[var(--primary)]">{he.report.reportDashboard}</p>
-            <h2 id="report-dashboard-title" className="mt-1 text-xl font-extrabold">{he.report.balanceToDate}</h2>
-            <p className="muted mt-1 text-sm">{he.report.positionSubtitle}</p>
+            <h2 id="report-dashboard-title" className="text-sm font-semibold text-[var(--text-secondary)]">{he.report.worked}</h2>
+            <p className="month-hero-value metric-value mt-1 text-start">{formatMinutes(displayedWork)}</p>
+            {vacationMinutes > 0 && <p className="mt-1 text-xs text-[var(--vacation)]">({formatMinutes(vacationMinutes)} {he.report.vacationHoursIncluded})</p>}
           </div>
-          <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${positive ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
-            {positive ? he.report.onTrack : he.report.behindTarget}
-          </span>
-        </div>
-
-        <div className="mt-5 grid gap-3 lg:grid-cols-[1.35fr_repeat(4,1fr)]">
-          <div className={`rounded-3xl p-5 ${positive ? "bg-[var(--success-soft)]" : "bg-[var(--warning-soft)]"}`}>
-            <p className="text-sm font-bold">{he.report.balanceToDate}</p>
-            <p className={`metric-value mt-2 text-4xl font-extrabold ${positive ? "text-[var(--success)]" : "text-[var(--warning)]"}`}>{formatMinutes(analytics.balanceToDateMinutes)}</p>
-            <p className="muted mt-2 text-xs">{he.report.worked}: {formatMinutes(displayedWork)}{vacationDetail && <span className="ms-1 text-[var(--vacation)]">{vacationDetail}</span>}</p>
+          <div className={`rounded-2xl px-4 py-2.5 text-end ${positive ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
+            <h3 className="text-xs font-semibold">{he.report.balanceToDate}</h3>
+            <p className="metric-value text-xl font-bold">{positive && analytics.balanceToDateMinutes > 0 ? "+" : ""}{formatMinutes(analytics.balanceToDateMinutes)}</p>
           </div>
-          <Metric icon={BriefcaseBusiness} label={he.report.worked} value={formatMinutes(displayedWork)} detail={vacationDetail} detailClassName="text-[var(--vacation)]" />
-          <Metric icon={Target} label={he.report.targetToDateLabel} value={formatMinutes(analytics.targetToDateMinutes)} />
-          <Metric icon={Gauge} label={he.report.monthlyTarget} value={formatMinutes(analytics.fullTargetMinutes)} />
-          <Metric icon={CalendarClock} label={he.report.daysRemaining} value={String(analytics.remainingWorkdays)} detail={he.report.workdaysUnit} />
         </div>
-
-        <div className="glass-inset mt-4 grid gap-3 rounded-3xl p-4 sm:grid-cols-3">
-          <Metric compact icon={TrendingUp} label={he.report.dailyAverageNeeded} value={analytics.remainingWorkdays > 0 ? formatMinutes(analytics.requiredDailyAverageMinutes) : "—"} detail={analytics.remainingWorkdays > 0 ? he.report.forecastTitle : he.report.monthAlreadyComplete} />
-          <Metric compact icon={BriefcaseBusiness} label={he.report.remainingWork} value={formatMinutes(analytics.remainingRequiredMinutes)} />
-          <Metric compact icon={CalendarCheck2} label={he.report.projectedBalance} value={analytics.projectedBalanceMinutes == null ? "—" : formatMinutes(analytics.projectedBalanceMinutes)} detail={analytics.projectedBalanceMinutes == null ? he.report.projectionUnavailable : undefined} />
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <span className="muted"><span>{he.report.targetToDateLabel}</span> <b className="metric-value text-[var(--text-primary)]">{formatMinutes(analytics.targetToDateMinutes)}</b></span>
+            <span className={`font-semibold ${positive ? "text-[var(--success)]" : "text-[var(--warning)]"}`}>{positive ? he.report.onTrack : he.report.behindTarget}</span>
+          </div>
+          <span className={`progress-track${ratio >= 1 ? " is-done" : ""}`} role="progressbar" aria-label={he.report.targetToDateLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)}><span style={{ width: `${ratio * 100}%` }} /></span>
         </div>
+        <dl className="mini-metrics sm:grid-cols-4">
+          <div><dt>{he.report.monthlyTarget}</dt><dd className="metric-value text-start">{formatMinutes(analytics.fullTargetMinutes)}</dd></div>
+          <div><dt>{he.report.daysRemaining}</dt><dd className="text-start">{analytics.remainingWorkdays} <span className="text-xs font-medium text-[var(--text-secondary)]">{he.report.workdaysUnit}</span></dd></div>
+          <div><dt>{he.report.dailyAverageNeeded}</dt><dd className="metric-value text-start">{analytics.remainingWorkdays > 0 ? formatMinutes(analytics.requiredDailyAverageMinutes) : "—"}</dd></div>
+          <div><dt>{he.report.projectedBalance}</dt><dd className="metric-value text-start" title={analytics.projectedBalanceMinutes == null ? he.report.projectionUnavailable : undefined}>{analytics.projectedBalanceMinutes == null ? "—" : formatMinutes(analytics.projectedBalanceMinutes)}</dd></div>
+        </dl>
+      </section>
 
+      <section className="card p-5 sm:p-6" aria-labelledby="composition-title">
+        <div className="section-head">
+          <h2 id="composition-title" className="section-title">{he.report.compositionTitle}</h2>
+          <Link href="/app/settings?newCategory=1#work-categories" aria-label={he.report.addCategoryCard} className="grid size-11 place-items-center rounded-[14px] text-[var(--primary)] hover:bg-[var(--primary-soft)]"><Plus aria-hidden size={20} /></Link>
+        </div>
+        {categoryTotal > 0
+          ? <span className="stack-bar mt-3" aria-hidden>{categories.map((item, index) => <span key={item.key} className={`tone-${item.tone}`} style={{ flexGrow: item.minutes, animationDelay: `${index * 60}ms` }} />)}</span>
+          : <p className="muted mt-2 text-sm">{he.report.empty}</p>}
+        <ul className="mt-3 grid gap-0.5">
+          {[...categories, ...extras].map((item) => {
+            const share = categoryTotal > 0 && item.tone !== undefined ? Math.round((item.minutes / categoryTotal) * 100) : null;
+            return <li key={item.key}>
+              <Link href={item.href} className={`legend-row tone-${item.tone ?? 0}`}>
+                {item.tone !== undefined ? <i className="legend-swatch" aria-hidden /> : <i className="inline-block size-2.5 rounded-full border-2 border-[var(--f-none)]" aria-hidden />}
+                <span className="min-w-0 truncate text-sm">{item.label}</span>
+                <span className="muted text-xs">{item.days} {he.report.daysUnit}{share !== null ? ` · ${share}%` : ""}</span>
+                <b className="metric-value text-sm">{formatMinutes(item.minutes)}</b>
+              </Link>
+            </li>;
+          })}
+        </ul>
       </section>
 
       <section className="card p-5 sm:p-6" aria-labelledby="weekly-summary-title">
-        <div className="flex items-start gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)]"><ListChecks aria-hidden /></span>
-          <div><h2 id="weekly-summary-title" className="text-xl font-extrabold">{he.report.weeklySummary}</h2><p className="muted mt-1 text-sm">{he.report.weeklyDescription}</p></div>
-        </div>
-        <div className="mt-5 grid gap-3 md:hidden">
-          {analytics.weeks.map((week) => <WeekCard key={week.key} week={week} href={reportHref(month, { week: week.key })} />)}
-        </div>
-        <div className="mt-5 hidden overflow-hidden rounded-2xl border border-[var(--border-soft)] md:block">
-          <table className="w-full border-collapse text-sm">
-            <thead className="bg-[var(--primary-soft)] text-[var(--primary)]"><tr><th className="p-3 text-start">{he.report.week}</th><th className="p-3 text-center">{he.report.presence}</th><th className="p-3 text-center">{he.report.target}</th><th className="p-3 text-center">{he.report.difference}</th><th className="p-3 text-center">{he.report.status}</th></tr></thead>
-            <tbody>{analytics.weeks.map((week) => {
-              const state = weekState(week);
-              return <tr key={week.key} className="border-t border-[var(--border-soft)]">
-                <td className="p-0"><Link className="block min-h-12 p-3 font-bold text-[var(--primary)]" href={reportHref(month, { week: week.key })}>{he.report.week} {week.number}</Link></td>
-                <td className="p-3 text-center"><MinuteValue minutes={week.workedMinutes + week.creditedMinutes} /></td>
-                <td className="p-3 text-center"><MinuteValue minutes={week.expectedMinutes} /></td>
-                <td className="p-3 text-center font-bold"><MinuteValue minutes={week.balanceMinutes} /></td>
-                <td className="p-3 text-center"><span className={`rounded-full px-3 py-1 text-xs font-bold ${state.className}`}>{state.label}</span></td>
-              </tr>;
-            })}</tbody>
-          </table>
-        </div>
-      </section>
-
-
-      <section aria-labelledby="composition-title">
-        <div className="mb-3"><h2 id="composition-title" className="text-xl font-extrabold">{he.report.compositionTitle}</h2><p className="muted mt-1 text-sm">{he.report.compositionDescription}</p></div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {composition.map((item) => {
-            const percentage = analytics.workedToDateMinutes > 0 ? Math.round(item.minutes / analytics.workedToDateMinutes * 100) : 0;
-            return <Link key={item.key} href={item.href} className="card interactive-card min-w-0 p-4">
-              <div className="mb-4 grid size-10 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)]"><BriefcaseBusiness aria-hidden size={20} /></div>
-              <p className="truncate text-sm font-bold">{item.label}</p>
-              <p className="metric-value mt-1 text-xl font-extrabold">{formatMinutes(item.minutes)}</p>
-              <p className="muted mt-1 text-xs">{item.days} {he.report.daysUnit} · {percentage}% {he.report.shareOfWork}</p>
-            </Link>;
+        <h2 id="weekly-summary-title" className="section-title">{he.report.weeklySummary}</h2>
+        <ul className="mt-3 grid gap-2">
+          {analytics.weeks.map((week) => {
+            const state = weekState(week);
+            const presence = week.workedMinutes + week.creditedMinutes;
+            const weekRatio = week.expectedMinutes > 0 ? Math.min(1, presence / week.expectedMinutes) : 0;
+            return <li key={week.key}>
+              <Link href={reportHref(month, { week: week.key })} className="grid gap-2 rounded-2xl bg-[var(--background)] p-3 transition-colors hover:bg-[var(--primary-soft)]">
+                <span className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <b>{he.report.week} {week.number}</b>
+                  <span className="flex items-center gap-2">
+                    <span className="metric-value">{formatMinutes(presence)} / {formatMinutes(week.expectedMinutes)}</span>
+                    <span className={`metric-value font-bold ${week.balanceMinutes < 0 ? "text-[var(--error)]" : "text-[var(--success)]"}`}>{formatMinutes(week.balanceMinutes)}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${state.className}`}>{state.label}</span>
+                    <ChevronLeft aria-hidden size={16} className="text-[var(--status-future)]" />
+                  </span>
+                </span>
+                <span className={`progress-track !h-2${weekRatio >= 1 ? " is-done" : ""}`} aria-hidden><span style={{ width: `${weekRatio * 100}%` }} /></span>
+              </Link>
+            </li>;
           })}
-          <Link href="/app/settings?newCategory=1#work-categories" aria-label={he.report.addCategoryCard} className="grid min-h-[132px] place-items-center rounded-3xl border-2 border-dashed border-[var(--border-soft)] text-[var(--text-secondary)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)]"><Plus aria-hidden size={32} /></Link>
-        </div>
+        </ul>
       </section>
     </div>
   );
-}
-
-function Metric({ icon: Icon, label, value, detail, detailClassName = "muted", compact = false }: { icon: typeof Gauge; label: string; value: string; detail?: string; detailClassName?: string; compact?: boolean }) {
-  return <div className={`min-w-0 ${compact ? "flex items-center gap-3" : "glass-inset rounded-3xl p-4"}`}>
-    <span className={`grid shrink-0 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)] ${compact ? "size-10" : "mb-3 size-10"}`}><Icon aria-hidden size={20} /></span>
-    <span className="min-w-0"><span className="muted block text-xs">{label}</span><strong className="metric-value mt-0.5 block text-lg">{value}</strong>{detail && <span className={`block text-xs ${detailClassName}`}>{detail}</span>}</span>
-  </div>;
-}
-
-function Definition({ label, value }: { label: string; value: string }) {
-  return <div><dt className="muted text-xs">{label}</dt><dd className="metric-value mt-1 font-bold">{value}</dd></div>;
-}
-
-function WeekCard({ week, href }: { week: ReportWeek; href: string }) {
-  const state = weekState(week);
-  return <Link href={href} className="glass-inset interactive-card rounded-2xl p-4">
-    <div className="flex items-center justify-between gap-3"><strong>{he.report.week} {week.number}</strong><span className={`rounded-full px-3 py-1 text-xs font-bold ${state.className}`}>{state.label}</span></div>
-    <dl className="mt-3 grid grid-cols-3 gap-2 text-center"><Definition label={he.report.presence} value={formatMinutes(week.workedMinutes + week.creditedMinutes)} /><Definition label={he.report.target} value={formatMinutes(week.expectedMinutes)} /><Definition label={he.report.difference} value={formatMinutes(week.balanceMinutes)} /></dl>
-  </Link>;
-}
-
-function MinuteValue({ minutes }: { minutes: number }) {
-  return <span className="metric-value inline-flex min-w-[6.5ch] justify-center text-center" dir="ltr">{formatMinutes(minutes)}</span>;
 }

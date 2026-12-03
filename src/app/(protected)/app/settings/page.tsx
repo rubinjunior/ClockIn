@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { LogOut, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, LogOut, QrCode, Trash2 } from "lucide-react";
 import { logoutAction } from "@/actions/auth-actions";
 import { addException, addLeave, createSchedule, deleteException, deleteLeave, saveCompensation, saveProfile, saveReminders } from "@/actions/settings-actions";
 import { AccessibilitySettings } from "@/components/settings/accessibility-settings";
@@ -172,8 +173,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     },
   ];
 
-  return <div className="grid gap-6">
-    <header className="app-page-header"><p className="muted text-sm">{he.settings.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.settings.title}</h1></header>
+  return <div className="grid gap-4 sm:gap-5">
+    <header className="app-page-header"><h1>{he.settings.title}</h1><p className="muted text-sm">{he.settings.pageSubtitle}</p></header>
+    <Link href="/app/link" className="card interactive-card flex min-h-16 items-center gap-3 p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)]"><QrCode aria-hidden size={22} /></span>
+      <span className="min-w-0 flex-1"><b className="block">{he.deviceLogin.pageTitle}</b><span className="muted block text-sm">{he.deviceLogin.pageSubtitle}</span></span>
+      <ChevronLeft aria-hidden size={20} className="text-[var(--status-future)]" />
+    </Link>
     {notice && <div role={notice.ok ? "status" : "alert"} className={"rounded-2xl p-4 font-bold " + (notice.ok ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--error-soft)] text-[var(--error)]")}>{notice.text}</div>}
     <SettingsHub key={`${initialSection}-${params.result ?? ""}`} sections={sections} initialSection={initialSection} />
     <form action={logoutAction}><SettingsSubmitButton className="button-danger"><LogOut aria-hidden />{he.auth.logout}</SettingsSubmitButton></form>

@@ -14,7 +14,7 @@ import { measureServerTask } from "@/lib/performance/server-timing";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { summarizeCategorizedSessions } from "@/lib/reports/category-summary";
 import { formatMinutes, formatTime } from "@/lib/formatting";
-import { demoReportRows, isDemoMode } from "@/lib/demo";
+import { demoCategories, demoEntries, demoReportRows, isDemoMode } from "@/lib/demo";
 import { he } from "@/lib/i18n/he";
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
@@ -114,6 +114,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
   if (demoMode) {
     days = demoReportRows(month).map((day) => ({ ...day, firstClockIn: null, lastClockOut: null, holidayLabel: null, shortenedDay: false, provisional: day.date === today }));
+    categories = demoCategories();
+    reportEntries = demoEntries()
+      .filter((entry): entry is typeof entry & { clockOut: string } => Boolean(entry.clockOut) && formatInTimeZone(entry.clockIn, timezone, "yyyy-MM") === month)
+      .map((entry) => ({ id: entry.id, clock_in: entry.clockIn, clock_out: entry.clockOut, category_id: entry.categoryId ?? null, note: entry.note ?? null }));
   } else {
     const [profile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
     timezone = profile.timezone;
@@ -235,8 +239,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const sickMinutes = days.filter((day) => analytics.statusByDate[day.date] === "sick").reduce((sum, day) => sum + day.creditedAbsenceMinutes, 0);
   const composition: CompositionItem[] = visibleCategories
     .filter((category) => (categorySummary.totals[category.id] ?? 0) > 0)
-    .map((category) => ({ key: category.id, label: category.name, minutes: categorySummary.totals[category.id] ?? 0, days: categorySummary.dayCounts[category.id] ?? 0, href: reportHref(month, "list", { category: category.id }) }));
-  if (categorySummary.uncategorizedMinutes > 0) composition.unshift({ key: "uncategorized", label: he.report.uncategorized, minutes: categorySummary.uncategorizedMinutes, days: categorySummary.uncategorizedDays, href: reportHref(month, "list", { category: "uncategorized" }) });
+    .map((category) => ({ key: category.id, label: category.name, minutes: categorySummary.totals[category.id] ?? 0, days: categorySummary.dayCounts[category.id] ?? 0, href: reportHref(month, "list", { category: category.id }), tone: (categories.indexOf(category) % 5) + 1 }));
+  if (categorySummary.uncategorizedMinutes > 0) composition.push({ key: "uncategorized", label: he.report.uncategorized, minutes: categorySummary.uncategorizedMinutes, days: categorySummary.uncategorizedDays, href: reportHref(month, "list", { category: "uncategorized" }), tone: 0 });
   if (fridayMinutes > 0) composition.push({ key: "friday", label: he.report.fridayWork, minutes: fridayMinutes, days: fridayDays.length, href: reportHref(month, "list", { status: "friday" }) });
   if (vacationDays > 0) composition.push({ key: "vacation", label: he.report.vacationDays, minutes: vacationMinutes, days: vacationDays, href: reportHref(month, "list", { status: "vacation" }) });
   if (sickDays > 0) composition.push({ key: "sick", label: he.report.sickDays, minutes: sickMinutes, days: sickDays, href: reportHref(month, "list", { status: "sick" }) });
@@ -266,27 +270,30 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
       <ReportDayActionProvider>
-      <div className="grid gap-6">
-      <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
-        <div><p className="muted text-sm">{he.report.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.report.title}</h1></div>
-        <ReportActions month={month} />
+      <div className="grid gap-4 sm:gap-5">
+      <header className="app-page-header flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1>{he.report.title}</h1>
+          <p className="muted text-sm">{monthLabel}{month !== current && <> · <Link className="font-semibold text-[var(--primary-hover)]" href={reportHref(current, view)}>{he.report.currentMonth}</Link></>}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <nav className="month-nav" aria-label={he.report.currentMonth}>
+            <Link aria-label={he.report.previousMonth} href={reportHref(shiftMonth(month, -1), view)}><ChevronRight aria-hidden size={20} /></Link>
+            <Link aria-label={he.report.nextMonth} href={reportHref(shiftMonth(month, 1), view)}><ChevronLeft aria-hidden size={20} /></Link>
+          </nav>
+          <ReportActions month={month} />
+        </div>
       </header>
-
-      <section dir="ltr" className="card month-switcher flex flex-wrap items-center justify-between gap-3 p-3">
-        <Link aria-label={he.report.nextMonth} className="grid size-12 place-items-center rounded-full" href={reportHref(shiftMonth(month, 1), view)}><ChevronLeft aria-hidden /></Link>
-        <div dir="rtl" className="text-center"><h2 className="text-xl font-extrabold">{monthLabel}</h2><Link className="text-sm font-bold text-[var(--primary)]" href={reportHref(current, view)}>{he.report.currentMonth}</Link></div>
-        <Link aria-label={he.report.previousMonth} className="grid size-12 place-items-center rounded-full" href={reportHref(shiftMonth(month, -1), view)}><ChevronRight aria-hidden /></Link>
-      </section>
 
       <ReportOverview analytics={analytics} month={month} composition={composition} vacationMinutes={vacationToDateMinutes} />
 
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-extrabold">{he.report.daily}</h2>
+          <h2 className="section-title">{he.report.daily}</h2>
           <div className="segmented-control no-print" role="group" aria-label={he.report.chooseView}>
-            <Link href={reportHref(month, "list")} aria-current={view === "list" ? "page" : undefined} className="gap-2"><LayoutList aria-hidden size={18} />{he.report.listView}</Link>
-            <Link href={reportHref(month, "calendar")} aria-current={view === "calendar" ? "page" : undefined} className="gap-2"><CalendarDays aria-hidden size={18} />{he.report.calendarView}</Link>
+            <Link href={reportHref(month, "list")} aria-current={view === "list" ? "page" : undefined} className="gap-2 whitespace-nowrap"><LayoutList aria-hidden size={18} />{he.report.listView}</Link>
+            <Link href={reportHref(month, "calendar")} aria-current={view === "calendar" ? "page" : undefined} className="gap-2 whitespace-nowrap"><CalendarDays aria-hidden size={18} />{he.report.calendarView}</Link>
           </div>
         </div>
 
@@ -384,32 +391,33 @@ function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate
 }) {
   const offset = new Date(month + "-01T12:00:00Z").getUTCDay();
   return (
-    <div className="card overflow-hidden p-2 sm:p-4">
-      <div className="grid grid-cols-7" aria-hidden>{he.weekdaysShort.map((day) => <div key={day} className="p-2 text-center text-xs font-bold text-[var(--text-secondary)] sm:text-sm">{day}</div>)}</div>
-      <div className="grid grid-cols-7 border-e border-t border-[var(--border-soft)]">
-        {Array.from({ length: offset }, (_, index) => <div key={"blank-" + index} className="min-h-20 border-b border-s border-[var(--border-soft)] bg-[var(--background)]/50" aria-hidden />)}
+    <div className="card p-2 sm:p-4">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2" aria-hidden>{he.weekdaysShort.map((day) => <div key={day} className="p-1 text-center text-xs font-semibold text-[var(--text-secondary)]">{day}</div>)}</div>
+      <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-2">
+        {Array.from({ length: offset }, (_, index) => <div key={"blank-" + index} aria-hidden />)}
         {days.map((day) => {
           const entries = entriesByDate[day.date] ?? [];
           const categoryMinutes = categoryByDate[day.date] ?? {};
           const status = statusByDate[day.date];
-          const calendarTone = status === "holiday" ? "report-row-holiday" : status === "shortened" ? "report-row-shortened" : day.future ? "bg-[var(--background)] text-[var(--text-secondary)]" : "bg-white";
           return (
-            <article key={day.date} data-status={status} className={`min-h-24 overflow-hidden border-b border-s border-[var(--border-soft)] p-1.5 sm:min-h-32 sm:p-2 ${calendarTone}`}>
+            <article key={day.date} data-status={status} className="cal-day min-w-0 overflow-hidden">
+              <Link href={reportHref(month, "list", { editDate: day.date })} aria-label={`${he.report.openDay} ${day.date}`} className="absolute inset-0 rounded-[14px] sm:hidden" />
               <div className="flex items-start justify-between gap-1">
-                <time className="font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
-                <ReportDayAction date={day.date} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} />
+                <time className="text-sm font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
+                <span className="hidden sm:block"><ReportDayAction date={day.date} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} /></span>
               </div>
-              <p className="mt-2 text-center text-xs font-bold sm:text-sm">
-                <MinuteValue minutes={displayedWorkedMinutes(day.workedMinutes, statusByDate[day.date] === "vacation" ? day.creditedAbsenceMinutes : 0)} />
-                {statusByDate[day.date] === "vacation" && day.creditedAbsenceMinutes > 0 && <span className="mt-0.5 block text-[10px] font-normal text-[var(--vacation)]">({formatMinutes(day.creditedAbsenceMinutes)} {he.report.vacationHoursIncluded})</span>}
-              </p>
-              <div className="mt-1 flex justify-center">
-                <StatusBadge compact status={statusByDate[day.date]} label={day.holidayLabel ?? reportStatusLabel(statusByDate[day.date])} />
+              {(() => {
+                const shown = displayedWorkedMinutes(day.workedMinutes, status === "vacation" ? day.creditedAbsenceMinutes : 0);
+                const quiet = (status === "future" || status === "unscheduled") && shown === 0;
+                return quiet ? null : <>
+                  <p className="metric-value text-center text-[11px] font-bold sm:text-sm">{formatMinutes(shown)}</p>
+                  <p className="hidden truncate text-center text-[11px] font-semibold sm:block" title={day.holidayLabel ?? reportStatusLabel(status)}>{day.holidayLabel ?? reportStatusLabel(status)}</p>
+                </>;
+              })()}
+              <div className="hidden gap-1 lg:grid">
+                {Object.entries(categoryMinutes).slice(0, 2).map(([categoryId, minutes]) => <span key={categoryId} className="truncate rounded-md bg-white/70 px-1 py-0.5 text-[10px]" title={categoryNames.get(categoryId)}>{categoryNames.get(categoryId)} · {formatMinutes(minutes)}</span>)}
               </div>
-              <div className="mt-1 hidden gap-1 sm:grid">
-                {Object.entries(categoryMinutes).slice(0, 2).map(([categoryId, minutes]) => <span key={categoryId} className="truncate rounded-md bg-[var(--primary-soft)] px-1 py-0.5 text-[10px] text-[var(--primary)]" title={categoryNames.get(categoryId)}>{categoryNames.get(categoryId)} · {formatMinutes(minutes)}</span>)}
-              </div>
-              {entries.length > 1 && <p className="muted mt-1 text-center text-[10px]">+{entries.length - 1}</p>}
+              {entries.length > 1 && <p className="muted text-center text-[10px]">{entries.length} {he.entries.multipleEntries}</p>}
             </article>
           );
         })}

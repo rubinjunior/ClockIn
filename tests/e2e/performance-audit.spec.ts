@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 const routes = [
-  { path: "/app", navLabel: "מעקב שעות", heading: "היום שלך" },
-  { path: "/app/entries", navLabel: "רישומים", heading: "דיווחי שעות" },
-  { path: "/app/report", navLabel: "דוח חודשי", heading: "דוח חודשי" },
-  { path: "/app/settings", navLabel: "הגדרות", heading: "הגדרות" },
+  { path: "/app", navLabel: "היום", heading: "ציר היום" },
+  { path: "/app/entries", navLabel: "היסטוריה", heading: "היסטוריה" },
+  { path: "/app/report", navLabel: "דוח", heading: "דוח חודשי" },
+  { path: "/app/settings", navLabel: "אני", heading: "הגדרות" },
 ] as const;
 
 test("ניווט בין מסכי הליבה נותן משוב מהיר", async ({ page }) => {
@@ -13,7 +13,7 @@ test("ניווט בין מסכי הליבה נותן משוב מהיר", async (
 
   for (const route of routes.slice(1)) {
     const startedAt = performance.now();
-    await page.getByRole("link", { name: route.navLabel, exact: true }).first().click();
+    await page.getByRole("link", { name: route.navLabel, exact: true }).filter({ visible: true }).first().click();
     await page.waitForURL((url) => url.pathname === route.path);
     await expect(page.getByRole("heading", { name: route.heading, exact: true }).first()).toBeVisible();
     await expect(page.locator(".route-loading")).toHaveCount(0);
