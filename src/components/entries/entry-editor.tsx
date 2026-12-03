@@ -29,18 +29,28 @@ type EditorContextValue = {
 const EditorContext = createContext<EditorContextValue | null>(null);
 
 export type ShiftDefaults = { start: string; end: string };
+type WeekdayShifts = Partial<Record<number, ShiftDefaults>>;
 const DEFAULT_SHIFT: ShiftDefaults = { start: "09:00", end: "17:00" };
+const FRIDAY_SHIFT: ShiftDefaults = { start: "08:00", end: "13:00" };
+
+/** The usual shift for a date: the schedule for that weekday, else Friday 08–13, else 09–17. */
+function shiftForDate(date: string, shifts: WeekdayShifts) {
+  const weekday = new Date(date + "T12:00:00Z").getUTCDay();
+  const scheduled = shifts[weekday];
+  if (scheduled) return { shift: scheduled, scheduled: true };
+  return { shift: weekday === 5 ? FRIDAY_SHIFT : DEFAULT_SHIFT, scheduled: false };
+}
 
 export function EntryEditorProvider({
   categories,
   timezone,
-  shift,
+  shifts = {},
   children,
 }: {
   categories: EntryFormCategory[];
   timezone: string;
-  /** Usual start/end times, used to prefill new shifts and for the quick-fill chip. */
-  shift?: ShiftDefaults;
+  /** Usual start/end times per weekday (0 = Sunday), used to prefill new shifts. */
+  shifts?: WeekdayShifts;
   children: React.ReactNode;
 }) {
   const [selection, setSelection] = useState<EditorSelection | null>(null);
@@ -66,8 +76,7 @@ export function EntryEditorProvider({
           dialogRef={dialog}
           categories={categories}
           timezone={timezone}
-          shift={shift ?? DEFAULT_SHIFT}
-          hasSchedule={Boolean(shift)}
+          shifts={shifts}
           selection={selection}
           onClose={() => setSelection(null)}
           onResult={setNotice}
@@ -134,8 +143,7 @@ function EntryDialog({
   dialogRef,
   categories,
   timezone,
-  shift,
-  hasSchedule,
+  shifts,
   selection,
   onClose,
   onResult,
@@ -143,8 +151,7 @@ function EntryDialog({
   dialogRef: React.RefObject<HTMLDialogElement | null>;
   categories: EntryFormCategory[];
   timezone: string;
-  shift: ShiftDefaults;
-  hasSchedule: boolean;
+  shifts: WeekdayShifts;
   selection: EditorSelection;
   onClose: () => void;
   onResult: (result: { ok: boolean; message: string }) => void;
@@ -158,8 +165,19 @@ function EntryDialog({
   const { entry, initialDate } = selection;
   const today = formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
   const [date, setDate] = useState(entry?.clockInLocal.slice(0, 10) ?? initialDate ?? today);
+  const { shift, scheduled } = shiftForDate(date, shifts);
   const [start, setStart] = useState(entry?.clockInLocal.slice(11, 16) ?? shift.start);
   const [end, setEnd] = useState(entry?.clockOutLocal.slice(11, 16) ?? shift.end);
+  const [timesTouched, setTimesTouched] = useState(Boolean(entry));
+
+  function changeDate(next: string) {
+    setDate(next);
+    if (timesTouched || !next) return;
+    // A new entry follows the usual hours of the chosen day until the times are edited.
+    const nextShift = shiftForDate(next, shifts).shift;
+    setStart(nextShift.start);
+    setEnd(nextShift.end);
+  }
   const [categoryId, setCategoryId] = useState(() => {
     if (entry) return entry.categoryId ?? "";
     // New entries start with the category used last on the clock.
@@ -186,6 +204,7 @@ function EntryDialog({
 
   function fillUntilNow() {
     setDate(today);
+    setTimesTouched(true);
     setEnd(formatInTimeZone(new Date(), timezone, "HH:mm"));
   }
 
@@ -232,16 +251,16 @@ function EntryDialog({
           <button type="button" aria-label={he.entries.closeDialog} className="sheet-close" onClick={close}><X aria-hidden size={20} /></button>
         </header>
         {entry && <input type="hidden" name="id" value={entry.id} />}
-        {editingDate && <div className="field"><label htmlFor={dateId}>{he.entries.date}</label><input id={dateId} className="input" type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} required /></div>}
+        {editingDate && <div className="field"><label htmlFor={dateId}>{he.entries.date}</label><input id={dateId} className="input" type="date" value={date} max={today} onChange={(event) => changeDate(event.target.value)} required /></div>}
 
-        {(hasSchedule || date === today) && <div className="flex flex-wrap gap-2">
-          {hasSchedule && <button type="button" className="quick-chip" onClick={fillShift}><Wand2 aria-hidden size={15} />{he.entries.bySchedule} <span className="metric-value">{shift.start}–{shift.end}</span></button>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="quick-chip" onClick={fillShift}><Wand2 aria-hidden size={15} />{scheduled ? he.entries.bySchedule : he.entries.byDefault} <span className="metric-value">{shift.start}–{shift.end}</span></button>
           {date === today && <button type="button" className="quick-chip" onClick={fillUntilNow}><Clock3 aria-hidden size={15} />{he.entries.untilNow}</button>}
-        </div>}
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="time-field"><label htmlFor={startId}>{he.entries.clockIn}</label><TimeInput id={startId} name="startTime" value={start} onChange={setStart} /></div>
-          <div className="time-field"><label htmlFor={endId}>{he.entries.clockOut}</label><TimeInput id={endId} name="endTime" value={end} onChange={setEnd} invalid={invalid} /></div>
+          <div className="time-field"><label htmlFor={startId}>{he.entries.clockIn}</label><TimeInput id={startId} name="startTime" value={start} onChange={(value) => { setStart(value); setTimesTouched(true); }} /></div>
+          <div className="time-field"><label htmlFor={endId}>{he.entries.clockOut}</label><TimeInput id={endId} name="endTime" value={end} onChange={(value) => { setEnd(value); setTimesTouched(true); }} invalid={invalid} /></div>
         </div>
         <div className={`duration-pill${invalid ? " is-invalid" : ""}`}>
           <span>{futureDate ? he.entries.noFutureShort : !range ? he.entries.selectTimes : range.minutes > 24 * 60 ? he.entries.invalidRange : range.overnight ? he.entries.endsNextDay : he.entries.duration}</span>

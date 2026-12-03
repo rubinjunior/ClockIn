@@ -136,10 +136,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       description: he.settings.compensationDescription,
       summary: he.settings.compensationSummary,
       content: <div key="compensation" className="grid gap-5">
-        <div className="rounded-2xl bg-[var(--background)] p-4"><p className="muted text-sm">{he.settings.currentState}</p><b>{terms?.mode === "hourly" ? `${he.settings.hourlySalary} · ₪${terms.hourly_rate}` : terms?.mode === "global" ? `${he.settings.monthlySalary} · ₪${terms.monthly_salary}` : he.settings.salaryHidden}</b></div>
+        <div className="rounded-2xl bg-[var(--background)] p-4"><p className="muted text-sm">{he.settings.currentState}</p><b>{terms?.mode === "hourly" ? `${he.settings.hourlySalary} · ₪${terms.hourly_rate}` : terms?.mode === "global" ? `${he.settings.globalSalary} · ₪${terms.monthly_salary}` : he.settings.salaryHidden}</b></div>
         <details open={params.result?.startsWith("compensation_")} className="rounded-2xl border border-[var(--border-soft)] p-4"><summary className="flex min-h-11 cursor-pointer items-center font-bold text-[var(--primary)]">{he.settings.addCompensation}</summary><form action={saveCompensation} className="mt-4 grid gap-3">
           <Field id="compensation-effective-from" label={he.settings.effectiveFrom} name="effectiveFrom" type="date" defaultValue={today} required />
-          <label className="field"><span>{he.settings.displayMode}</span><select className="input" name="mode" defaultValue={terms?.mode ?? "hidden"}><option value="hidden">{he.settings.noSalaryDisplay}</option><option value="hourly">{he.settings.hourlySalary}</option><option value="global">{he.settings.monthlySalary}</option></select></label>
+          <label className="field"><span>{he.settings.displayMode}</span><select className="input" name="mode" defaultValue={terms?.mode ?? "hidden"}><option value="hidden">{he.settings.noSalaryDisplay}</option><option value="hourly">{he.settings.hourlySalary}</option><option value="global">{he.settings.globalSalaryOption}</option></select></label>
+          <p className="muted -mt-1 text-xs">{he.settings.globalSalaryHint}</p>
           <Field label={he.settings.hourlyRate} name="hourlyRate" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={terms?.hourly_rate ?? ""} />
           <Field label={he.settings.monthlySalaryAmount} name="monthlySalary" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={terms?.monthly_salary ?? ""} />
           <SettingsSubmitButton>{he.settings.saveCompensation}</SettingsSubmitButton>

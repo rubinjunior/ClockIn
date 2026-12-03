@@ -35,3 +35,15 @@ describe("תקן היום הנוכחי", () => {
     expect(shiftEndMinute(null, 510)).toBeNull();
   });
 });
+
+describe("שעות רגילות לפי יום בשבוע", () => {
+  it("לוקח את השגרה של כל יום ומדלג על ימים בלי תקן", async () => {
+    const { weekdayShifts } = await import("@/lib/reports/current-target");
+    const shifts = weekdayShifts([
+      { date: "2026-12-06", startTime: "09:00:00", targetMinutes: 540 },
+      { date: "2026-12-11", startTime: null, targetMinutes: 0 },
+    ]);
+    expect(shifts[0]).toEqual({ start: "09:00", end: "18:00" });
+    expect(shifts[5]).toBeUndefined();
+  });
+});

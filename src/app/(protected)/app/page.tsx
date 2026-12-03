@@ -20,7 +20,7 @@ import { demoCategories, demoReportRows, demoWeekEntries, isDemoMode } from "@/l
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
-import { elapsedCurrentDayTarget, shiftDefaults, shiftEndMinute } from "@/lib/reports/current-target";
+import { elapsedCurrentDayTarget, shiftEndMinute, weekdayShifts, type WeekdayShifts } from "@/lib/reports/current-target";
 import { estimateMonthlyCompensation, type CompensationEstimate, type CompensationTerm } from "@/lib/reports/compensation";
 import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
@@ -85,6 +85,7 @@ export default async function DashboardPage() {
   let compensation: CompensationEstimate = { visible: false, amount: 0, mode: "hidden" };
   let currentDayExpectedMinutes: number | undefined;
   let todayStartTime: string | null = null;
+  let shifts: WeekdayShifts = {};
   let dashboardAnalytics = buildReportAnalytics({ days: [], today, leaves: [] });
   let weekStart = today;
   let weekEntries: Array<{ id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null }> = [];
@@ -99,6 +100,7 @@ export default async function DashboardPage() {
     const demoToday = demoDays.find((day) => day.date === today);
     currentDayExpectedMinutes = demoToday ? elapsedCurrentDayTarget({ date: today, now, timezone: "Asia/Jerusalem", startTime: "08:30:00", targetMinutes: demoToday.expectedMinutes, workedMinutes: demoToday.workedMinutes }) : undefined;
     todayStartTime = "08:30:00";
+    shifts = weekdayShifts(demoDays.filter((day) => day.expectedMinutes > 0).map((day) => ({ date: day.date, startTime: "08:30:00", targetMinutes: day.expectedMinutes })));
     dashboardAnalytics = buildReportAnalytics({ days: demoDays, today, leaves: [], currentDayExpectedMinutes });
     const localNow = toZonedTime(now, "Asia/Jerusalem");
     weekStart = format(subDays(localNow, localNow.getDay()), "yyyy-MM-dd");
@@ -172,6 +174,7 @@ export default async function DashboardPage() {
       const monthDay = monthDays.find((day) => day.date === date);
       targetByDate[date] = monthDay ? monthDay.expectedMinutes : expectedMinutesForDate({ date, rpcExpectedMinutes: 0, schedules: normalizedSchedules, exceptions: calendarExceptions, rules: calendarRules });
     }
+    shifts = weekdayShifts(Object.entries(targetByDate).map(([date, targetMinutes]) => ({ date, startTime: scheduledStartTimeForDate(date, normalizedSchedules), targetMinutes })));
     const monthToday = monthDays.find((day) => day.date === today);
     todayStartTime = scheduledStartTimeForDate(today, normalizedSchedules);
     currentDayExpectedMinutes = monthToday ? elapsedCurrentDayTarget({ date: today, now, timezone, startTime: todayStartTime, targetMinutes: monthToday.expectedMinutes, workedMinutes: monthToday.workedMinutes + monthToday.creditedAbsenceMinutes }) : undefined;
@@ -251,7 +254,7 @@ export default async function DashboardPage() {
   const firstName = (profile?.displayName ?? "").trim().split(/\s+/)[0];
 
   return (
-    <EntryEditorProvider categories={categories} timezone={timezone} shift={shiftDefaults(todayStartTime, todayExpected)}>
+    <EntryEditorProvider categories={categories} timezone={timezone} shifts={shifts}>
       <div className="grid gap-4 sm:gap-5">
         <header className="app-page-header flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -269,7 +272,7 @@ export default async function DashboardPage() {
             <DayTimeline segments={week.todaySegments} legend={week.todayLegend} nowMinute={week.nowMinute} firstClockIn={week.firstClockIn} />
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={he.dashboard.weeklySnapshot} role="group">
               <StatTile tone={monthBalance >= 0 ? 5 : 4} icon={Scale} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} href="/app/report" />
-              {compensation.visible
+              {compensation.visible && compensation.mode !== "global"
                 ? <StatTile tone={2} icon={Wallet} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} />
                 : <StatTile tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)}` : he.dashboard.noWeeklyTarget} />}
               <StatTile tone={3} icon={Palmtree} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />

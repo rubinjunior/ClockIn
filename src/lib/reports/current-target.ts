@@ -56,3 +56,17 @@ export function shiftDefaults(startTime: string | null, targetMinutes: number) {
   if (!startTime || end == null || targetMinutes <= 0 || end >= 24 * 60) return undefined;
   return { start: startTime.slice(0, 5), end: `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}` };
 }
+
+export type WeekdayShifts = Partial<Record<number, { start: string; end: string }>>;
+
+/** Usual shift per weekday (0 = Sunday), taken from dates that have a schedule. */
+export function weekdayShifts(days: Array<{ date: string; startTime: string | null; targetMinutes: number }>): WeekdayShifts {
+  const shifts: WeekdayShifts = {};
+  for (const day of days) {
+    const weekday = new Date(day.date + "T12:00:00Z").getUTCDay();
+    if (shifts[weekday]) continue;
+    const shift = shiftDefaults(day.startTime, day.targetMinutes);
+    if (shift) shifts[weekday] = shift;
+  }
+  return shifts;
+}

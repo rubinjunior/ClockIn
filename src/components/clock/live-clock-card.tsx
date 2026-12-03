@@ -112,10 +112,11 @@ export function LiveClockCard({
       {clockIn && activeCategory && <span>· {activeCategory.name}</span>}
     </p>
 
-    <div className={`clock-ring${done ? " is-done" : ""}`}>
+    <div className={`clock-ring${done ? " is-done" : ""}${clockIn ? " is-live" : ""}`}>
       <svg viewBox="0 0 100 100" aria-hidden>
         <circle className="clock-ring-track" cx="50" cy="50" r={RING_RADIUS} fill="none" strokeWidth="9" />
         {ratio > 0 && <circle className="clock-ring-value" cx="50" cy="50" r={RING_RADIUS} fill="none" strokeWidth="9" strokeLinecap="round" strokeDasharray={RING_LENGTH} strokeDashoffset={RING_LENGTH * (1 - ratio)} style={{ ["--ring-full" as string]: RING_LENGTH }} />}
+        {clockIn && <g className="clock-ring-orbit"><circle cx={50 + RING_RADIUS} cy="50" r="3.2" /></g>}
       </svg>
       <div className="clock-ring-center">
         <p className="clock-ring-time metric-value" aria-label={`${he.clock.todayWorked} ${formatMinutes(currentWorked)}`}>

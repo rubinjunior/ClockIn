@@ -21,7 +21,7 @@ import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { type LeaveEntryForBalance, type ScheduleForBalance } from "@/lib/leave/balances";
 import { israelMonth, israelToday } from "@/lib/time/israel";
 import { buildReportAnalytics, type ReportDayStatus, type ReportWeek } from "@/lib/reports/analytics";
-import { elapsedCurrentDayTarget, shiftDefaults } from "@/lib/reports/current-target";
+import { elapsedCurrentDayTarget, weekdayShifts } from "@/lib/reports/current-target";
 import { displayedWorkedMinutes } from "@/lib/reports/displayed-hours";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
 import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
@@ -248,8 +248,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   if (vacationDays > 0) composition.push({ key: "vacation", label: he.report.vacationDays, minutes: vacationMinutes, days: vacationDays, href: reportHref(month, "list", { status: "vacation" }) });
   if (sickDays > 0) composition.push({ key: "sick", label: he.report.sickDays, minutes: sickMinutes, days: sickDays, href: reportHref(month, "list", { status: "sick" }) });
 
-  const shiftDay = days.find((day) => day.date === today && day.expectedMinutes > 0) ?? days.find((day) => day.expectedMinutes > 0);
-  const shift = shiftDay ? shiftDefaults(demoMode ? "08:30:00" : scheduledStartTimeForDate(shiftDay.date, schedules), shiftDay.expectedMinutes) : undefined;
+  const shifts = weekdayShifts(days.filter((day) => day.expectedMinutes > 0).map((day) => ({ date: day.date, startTime: demoMode ? "08:30:00" : scheduledStartTimeForDate(day.date, schedules), targetMinutes: day.expectedMinutes })));
   let visibleDays = days;
   let filterLabel: string | undefined;
   if (weekFilter) {
@@ -311,7 +310,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   ];
 
   return (
-    <EntryEditorProvider categories={categories} timezone={timezone} shift={shift}>
+    <EntryEditorProvider categories={categories} timezone={timezone} shifts={shifts}>
       <ReportDayActionProvider>
       <ReportDaySheetProvider>
       <div className="grid gap-4 sm:gap-5">
@@ -386,9 +385,8 @@ function ListView({ focusDate, days, weeks, month, statusByDate, filtered, entri
 }) {
   if (!days.length) return <div className="card p-8 text-center"><p className="font-bold">{filtered ? he.report.filteredEmpty : he.report.empty}</p></div>;
   const groups = weeks
-    .map((week) => ({ week, days: days.filter((day) => day.date >= week.startDate && day.date <= week.endDate).reverse() }))
-    .filter((group) => group.days.length > 0)
-    .reverse();
+    .map((week) => ({ week, days: days.filter((day) => day.date >= week.startDate && day.date <= week.endDate) }))
+    .filter((group) => group.days.length > 0);
   return (
     <>
       <ReportDayFocus date={focusDate} />
