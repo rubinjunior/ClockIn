@@ -1,12 +1,13 @@
 import { addDays, format, startOfDay, subDays } from "date-fns";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
-import { BellRing, CalendarRange, ChevronLeft, Palmtree, Scale, Settings, Wallet, type LucideIcon } from "lucide-react";
+import { BellRing, CalendarRange, Palmtree, Scale, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { LiveClockCard, type ClockCategory } from "@/components/clock/live-clock-card";
 import { EntryEditorProvider, EntryEditorTrigger } from "@/components/entries/entry-editor";
-import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
-import { WeekBoard, type WeekBoardBlock, type WeekBoardDay, type WeekBoardLegendItem } from "@/components/dashboard/week-board";
+import type { EntryFormCategory } from "@/components/entries/entry-form";
+import { DayTimeline, type TimelineLegendItem, type TimelineSegment } from "@/components/dashboard/day-timeline";
+import { WeekBars, type WeekBarDay } from "@/components/dashboard/week-bars";
 import { ReportAlerts } from "@/components/reports/report-alerts";
 import { formatCurrency, formatLocalDate, formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
@@ -15,7 +16,7 @@ import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { requireUser } from "@/lib/supabase/session";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { measureServerTask } from "@/lib/performance/server-timing";
-import { demoEntries, demoReportRows, isDemoMode } from "@/lib/demo";
+import { demoCategories, demoReportRows, demoWeekEntries, isDemoMode } from "@/lib/demo";
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
@@ -70,9 +71,9 @@ export default async function DashboardPage() {
   const today = formatInTimeZone(now, "Asia/Jerusalem", "yyyy-MM-dd");
   const monthStart = today.slice(0, 7) + "-01";
   const user = await requireUser();
-  let profile: { username: string; timezone: string } | null = null;
+  let profile: { username: string; timezone: string; displayName: string } | null = null;
+  const targetByDate: Record<string, number> = {};
   let active: { clock_in: string; category_id?: string | null } | null = null;
-  let recent: Array<{ id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null }> = [];
   let categories: EntryFormCategory[] = [];
   let weeklyWorked = 0;
   let weeklyExpected = 0;
@@ -88,11 +89,9 @@ export default async function DashboardPage() {
   let weekEntries: Array<{ id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null }> = [];
 
   if (isDemoMode()) {
-    profile = { username: user.user_metadata.username, timezone: "Asia/Jerusalem" };
+    profile = { username: user.user_metadata.username, timezone: "Asia/Jerusalem", displayName: user.user_metadata.username ?? "" };
     const activeValue = (await cookies()).get("clockin_demo_active")?.value;
     active = activeValue ? { clock_in: activeValue, category_id: (await cookies()).get("clockin_demo_category")?.value ?? null } : null;
-    recent = demoEntries().map((entry) => ({ id: entry.id, clock_in: entry.clockIn, clock_out: entry.clockOut, category_id: entry.categoryId ?? null, note: entry.note ?? null }));
-    weeklyWorked = recent.reduce((total, entry) => total + (entry.clock_out ? Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60000) : 0), 0);
     const demoDays = demoReportRows(today.slice(0, 7));
     const demoCompensationTerms: CompensationTerm[] = [{ effectiveFrom: monthStart, effectiveTo: null, enabled: true, mode: "hourly", hourlyRate: 62.5, monthlySalary: null }];
     compensation = estimateMonthlyCompensation(demoDays.filter((day) => day.date <= today), demoCompensationTerms, false);
@@ -111,8 +110,10 @@ export default async function DashboardPage() {
     }
     weeklyExpected = 510 * Math.min(5, localNow.getDay() + 1);
     todayExpected = localNow.getDay() <= 4 ? 510 : 0;
+    for (let index = 0; index < 5; index += 1) targetByDate[format(addDays(new Date(`${weekStart}T12:00:00`), index), "yyyy-MM-dd")] = 510;
   } else {
-    profile = await getCurrentProfile();
+    const currentProfile = await getCurrentProfile();
+    profile = { username: currentProfile.username, timezone: currentProfile.timezone, displayName: currentProfile.full_name || currentProfile.username };
     const supabase = await createClient();
     const timezone = profile?.timezone ?? "Asia/Jerusalem";
     const localNow = toZonedTime(new Date(), timezone);
@@ -139,7 +140,6 @@ export default async function DashboardPage() {
     requireSuccessfulQueries("dashboard", [recentResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult]);
 
     active = recentResult.data?.find((entry) => !entry.clock_out) ?? null;
-    recent = (recentResult.data ?? []).filter((entry) => Boolean(entry.clock_out)).slice(0, 4);
     categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
     const calendarRules = (await calendarRulesPromise).flat();
     const leaveRows: LeaveEntryForBalance[] = (leavesResult.data ?? []).map((entry) => ({ leaveType: entry.leave_type as "vacation" | "sick", startDate: entry.start_date, endDate: entry.end_date, partialMinutes: entry.partial_minutes }));
@@ -165,6 +165,11 @@ export default async function DashboardPage() {
       expectedMinutes: expectedMinutesForDate({ date: day.date, rpcExpectedMinutes: day.expectedMinutes, schedules: normalizedSchedules, exceptions: calendarExceptions, rules: calendarRules }),
     }));
     monthDays = reconcileReportDays(monthDays, leaveRows, false);
+    for (let index = 0; index < 7; index += 1) {
+      const date = format(addDays(new Date(`${weekStart}T12:00:00`), index), "yyyy-MM-dd");
+      const monthDay = monthDays.find((day) => day.date === date);
+      targetByDate[date] = monthDay ? monthDay.expectedMinutes : expectedMinutesForDate({ date, rpcExpectedMinutes: 0, schedules: normalizedSchedules, exceptions: calendarExceptions, rules: calendarRules });
+    }
     const monthToday = monthDays.find((day) => day.date === today);
     currentDayExpectedMinutes = monthToday ? elapsedCurrentDayTarget({ date: today, now, timezone, startTime: scheduledStartTimeForDate(today, normalizedSchedules), targetMinutes: monthToday.expectedMinutes }) : undefined;
     const rangeEntries = monthEntriesResult.data ?? [];
@@ -228,161 +233,107 @@ export default async function DashboardPage() {
   const compensationDetail = compensation.mode === "hourly" ? he.dashboard.compensationHourlyDetail : compensation.mode === "global" ? he.dashboard.compensationGlobalDetail : he.dashboard.compensationMixedDetail;
 
   const timezone = profile?.timezone ?? "Asia/Jerusalem";
-  const weeklyRemaining = Math.max(0, weeklyExpected - weeklyWorked);
   const monthBalance = dashboardAnalytics.balanceToDateMinutes;
   const monthDone = dashboardAnalytics.workedToDateMinutes + dashboardAnalytics.creditedToDateMinutes + dashboardAnalytics.adjustmentToDateMinutes;
-  const board = buildWeekBoard({ weekStart, today, now, timezone, entries: weekEntries, categories });
+  const toneById = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
+  const nameById = new Map(categories.map((category) => [category.id, category.name]));
+  const week = buildWeek({ weekStart, today, now, timezone, entries: weekEntries, toneById, nameById, targetByDate });
   const clockCategories: ClockCategory[] = categories.map((category, index) => ({ id: category.id, name: category.name, tone: (index % 5) + 1, isActive: category.isActive }))
     .filter((category) => category.isActive || category.id === active?.category_id)
     .map(({ id, name, tone }) => ({ id, name, tone }));
+  const localHour = Number(formatInTimeZone(now, timezone, "H"));
+  const greeting = localHour < 5 ? he.clock.night : localHour < 12 ? he.clock.morning : localHour < 17 ? he.clock.noon : localHour < 22 ? he.clock.evening : he.clock.night;
+  const firstName = (profile?.displayName ?? "").trim().split(/\s+/)[0];
 
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
-      <div className="grid gap-5">
-        <header className="app-page-header flex flex-wrap items-center justify-between gap-3">
-          <div><h1>{he.dashboard.pageTitle}</h1><p className="muted text-sm">{formatLocalDate(now, { dateStyle: undefined, weekday: "long", day: "numeric", month: "long" })}</p></div>
-          <div className="flex items-center gap-2">
-            <EntryEditorTrigger ariaLabel={he.entries.add} showLabel variant="secondary" />
-            <Link href="/app/settings" aria-label={he.dashboard.openSettings} className="icon-button"><Settings aria-hidden size={20} /></Link>
+      <div className="grid gap-4 sm:gap-5">
+        <header className="app-page-header flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1>{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
+            <p className="muted text-sm">{formatLocalDate(now, { dateStyle: undefined, weekday: "long", day: "numeric", month: "long" })}</p>
           </div>
+          <EntryEditorTrigger ariaLabel={he.entries.add} variant="secondary" />
         </header>
 
-        <LiveClockCard activeClockIn={active?.clock_in} activeCategoryId={active?.category_id ?? null} categories={clockCategories} workedMinutes={todayWorked} expectedMinutes={todayExpected} />
-
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label={he.dashboard.weeklySnapshot} role="group">
-          <StatCard tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)} · ${he.dashboard.weekRemaining} ${formatMinutes(weeklyRemaining)}` : he.dashboard.noWeeklyTarget} progress={weeklyExpected ? weeklyWorked / weeklyExpected : 0} progressLabel={he.dashboard.weeklyProgress} />
-          <StatCard tone={3} icon={Scale} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} progress={dashboardAnalytics.targetToDateMinutes ? monthDone / dashboardAnalytics.targetToDateMinutes : 0} />
-          {compensation.visible
-            ? <StatCard tone={5} icon={Wallet} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} progress={dashboardAnalytics.fullTargetMinutes ? monthDone / dashboardAnalytics.fullTargetMinutes : 0} />
-            : <StatCard tone={5} icon={Palmtree} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />}
-          <StatCard tone={4} icon={BellRing} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} />
+        <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+          <div className="lg:sticky lg:top-24">
+            <LiveClockCard activeClockIn={active?.clock_in} activeCategoryId={active?.category_id ?? null} categories={clockCategories} workedMinutes={todayWorked} expectedMinutes={todayExpected} />
+          </div>
+          <div className="grid min-w-0 gap-4 sm:gap-5">
+            <DayTimeline segments={week.todaySegments} legend={week.todayLegend} nowMinute={week.nowMinute} firstClockIn={week.firstClockIn} />
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={he.dashboard.weeklySnapshot} role="group">
+              <StatTile tone={monthBalance >= 0 ? 5 : 4} icon={Scale} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} href="/app/report" />
+              {compensation.visible
+                ? <StatTile tone={2} icon={Wallet} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} />
+                : <StatTile tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)}` : he.dashboard.noWeeklyTarget} />}
+              <StatTile tone={3} icon={Palmtree} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />
+              <StatTile tone={1} icon={BellRing} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} href="/app/settings" />
+            </div>
+            <WeekBars days={week.days} workedMinutes={weeklyWorked} expectedMinutes={weeklyExpected} />
+            <ReportAlerts analytics={dashboardAnalytics} month={today.slice(0, 7)} />
+          </div>
         </div>
-
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <ReportAlerts analytics={dashboardAnalytics} month={today.slice(0, 7)} />
-          <section className="card p-5" aria-labelledby="balances-title">
-            <h2 id="balances-title" className="mb-4 text-base font-semibold">{he.dashboard.balances}</h2>
-            <Balance label={he.dashboard.vacationShort} minutes={vacationMinutes} tone={2} />
-            <Balance label={he.dashboard.sickShort} minutes={sickMinutes} tone={4} />
-            <Link href="/app/report" className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--primary)]">{he.dashboard.fullReport}<ChevronLeft aria-hidden size={16} /></Link>
-          </section>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold">{he.dashboard.myWeek}</h2>
-          <Link href="/app/entries" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--primary)]">{he.dashboard.allEntries}<ChevronLeft aria-hidden size={16} /></Link>
-        </div>
-        <WeekBoard days={board.days} blocks={board.blocks} nowMinute={board.nowMinute} legend={board.legend} />
       </div>
     </EntryEditorProvider>
   );
 }
 
-function StatCard({ tone, icon: Icon, label, value, detail, progress, progressLabel }: { tone: number; icon: LucideIcon; label: string; value: string; detail?: string; progress?: number; progressLabel?: string }) {
-  const percent = Math.max(0, Math.min(100, Math.round((progress ?? 0) * 100)));
-  const barProps = progressLabel
-    ? { role: "progressbar" as const, "aria-label": progressLabel, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent }
-    : { "aria-hidden": true as const };
-  return <article className={`stat-card tone-${tone}`}>
-    <div className="stat-card-head">
-      <h3 className="stat-card-label">{label}</h3>
-      <span className="stat-card-icon" aria-hidden><Icon size={18} strokeWidth={2} /></span>
-    </div>
-    <div className="min-w-0">
-      <p className="stat-card-value metric-value text-start">{value}</p>
-      {detail && <p className="stat-card-detail" title={detail}>{detail}</p>}
-    </div>
-    {progress !== undefined && <span className="stat-card-bar" {...barProps}><span style={{ width: `${percent}%` }} /></span>}
-  </article>;
-}
-
-function Balance({ label, minutes, tone }: { label: string; minutes: number; tone: number }) {
-  const percent = Math.max(0, Math.min(100, (minutes / (20 * 510)) * 100));
-  return <div className="mb-3">
-    <div className="flex items-center justify-between text-sm"><span>{label}</span><b className="metric-value">{formatMinutes(minutes)}</b></div>
-    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface-muted)]"><span className={`block h-full rounded-full tone-${tone}`} style={{ width: `${percent}%`, background: "var(--tone)" }} /></div>
-  </div>;
+function StatTile({ tone, icon: Icon, label, value, detail, href }: { tone: number; icon: LucideIcon; label: string; value: string; detail?: string; href?: string }) {
+  const body = <>
+    <h3 className="stat-tile-label"><Icon aria-hidden size={16} strokeWidth={2.2} />{label}</h3>
+    <p className="stat-tile-value metric-value text-start">{value}</p>
+    {detail && <p className="stat-tile-detail" title={detail}>{detail}</p>}
+  </>;
+  return href
+    ? <Link href={href} className={`stat-tile tone-${tone}`}>{body}</Link>
+    : <article className={`stat-tile tone-${tone}`}>{body}</article>;
 }
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 type BoardEntry = { id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null };
 
-function buildWeekBoard({ weekStart, today, now, timezone, entries, categories }: { weekStart: string; today: string; now: Date; timezone: string; entries: BoardEntry[]; categories: EntryFormCategory[] }) {
-  const start = new Date(`${weekStart}T12:00:00Z`);
-  const days: WeekBoardDay[] = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setUTCDate(start.getUTCDate() + index);
-    const iso = date.toISOString().slice(0, 10);
-    return { date: iso, name: DAY_NAMES[index], label: `${iso.slice(8, 10)}.${iso.slice(5, 7)}`, isToday: iso === today, isOff: index >= 5 };
-  });
-  const toneById = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
-  const nameById = new Map(categories.map((category) => [category.id, category.name]));
+function buildWeek({ weekStart, today, now, timezone, entries, toneById, nameById, targetByDate }: { weekStart: string; today: string; now: Date; timezone: string; entries: BoardEntry[]; toneById: Map<string, number>; nameById: Map<string, string>; targetByDate: Record<string, number> }) {
   const minuteOf = (value: Date | string) => {
     const [hours, minutes] = formatInTimeZone(value, timezone, "HH:mm").split(":").map(Number);
     return hours * 60 + minutes;
   };
-  const blocks: WeekBoardBlock[] = [];
-  for (const entry of entries) {
+  const nowMinute = minuteOf(now);
+  const start = new Date(`${weekStart}T12:00:00Z`);
+  const days: WeekBarDay[] = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(start);
+    date.setUTCDate(start.getUTCDate() + index);
+    const iso = date.toISOString().slice(0, 10);
+    return { date: iso, short: he.weekdaysShort[index], name: DAY_NAMES[index], isToday: iso === today, targetMinutes: targetByDate[iso] ?? 0, parts: [] };
+  });
+  const partsByDay = days.map(() => new Map<number, number>());
+  const todaySegments: TimelineSegment[] = [];
+  const legendMap = new Map<string, TimelineLegendItem>();
+  let firstClockIn: string | null = null;
+
+  for (const entry of [...entries].sort((a, b) => a.clock_in.localeCompare(b.clock_in))) {
     const date = formatInTimeZone(entry.clock_in, timezone, "yyyy-MM-dd");
     const dayIndex = days.findIndex((day) => day.date === date);
     if (dayIndex < 0) continue;
-    const live = !entry.clock_out;
     const startMinute = minuteOf(entry.clock_in);
     let endMinute = 24 * 60;
     if (entry.clock_out) {
       if (formatInTimeZone(entry.clock_out, timezone, "yyyy-MM-dd") === date) endMinute = minuteOf(entry.clock_out);
     } else if (date === today) {
-      endMinute = minuteOf(now);
+      endMinute = nowMinute;
     }
-    const editable: EditableEntry | undefined = entry.clock_out && !entry.id.startsWith("demo-") ? {
-      id: entry.id,
-      clockInLocal: formatInTimeZone(entry.clock_in, timezone, "yyyy-MM-dd'T'HH:mm"),
-      clockOutLocal: formatInTimeZone(entry.clock_out, timezone, "yyyy-MM-dd'T'HH:mm"),
-      categoryId: entry.category_id,
-      note: entry.note,
-    } : undefined;
-    blocks.push({
-      id: entry.id,
-      dayIndex,
-      startMinute,
-      endMinute: Math.max(endMinute, startMinute + 15),
-      live,
-      tone: entry.category_id ? toneById.get(entry.category_id) ?? 0 : 0,
-      title: entry.category_id ? nameById.get(entry.category_id) ?? he.categories.archived : he.dashboard.noCategory,
-      editable,
-    });
+    const minutes = Math.max(0, endMinute - startMinute);
+    const tone = entry.category_id ? toneById.get(entry.category_id) ?? 0 : 0;
+    partsByDay[dayIndex].set(tone, (partsByDay[dayIndex].get(tone) ?? 0) + minutes);
+    if (date === today) {
+      firstClockIn ??= formatInTimeZone(entry.clock_in, timezone, "HH:mm");
+      todaySegments.push({ id: entry.id, startMinute, endMinute: Math.max(endMinute, startMinute + 5), tone, live: !entry.clock_out });
+      const name = entry.category_id ? nameById.get(entry.category_id) ?? he.categories.archived : he.dashboard.noCategory;
+      const item = legendMap.get(name) ?? { name, tone, minutes: 0 };
+      item.minutes += minutes;
+      legendMap.set(name, item);
+    }
   }
-  const legendMap = new Map<string, number>();
-  for (const block of blocks) legendMap.set(block.title, block.tone);
-  const legend: WeekBoardLegendItem[] = [...legendMap].map(([name, tone]) => ({ name, tone }));
-  return { days, blocks, legend, nowMinute: days.some((day) => day.isToday) ? minuteOf(now) : null };
-}
-
-function demoCategories(): EntryFormCategory[] {
-  return [
-    { id: "00000000-0000-4000-8000-0000000000c1", name: "פיתוח", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c2", name: "פגישות", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c3", name: "תמיכה", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c4", name: "הדרכה", isActive: true },
-  ];
-}
-
-function demoWeekEntries(weekStart: string, today: string): BoardEntry[] {
-  const plan: Array<[number, string, string, string]> = [
-    [0, "08:30", "12:00", "00000000-0000-4000-8000-0000000000c1"], [0, "12:30", "13:30", "00000000-0000-4000-8000-0000000000c2"], [0, "13:45", "17:15", "00000000-0000-4000-8000-0000000000c1"],
-    [1, "09:00", "10:00", "00000000-0000-4000-8000-0000000000c2"], [1, "10:00", "14:15", "00000000-0000-4000-8000-0000000000c3"], [1, "14:45", "18:00", "00000000-0000-4000-8000-0000000000c1"],
-    [2, "08:15", "11:00", "00000000-0000-4000-8000-0000000000c4"], [2, "11:30", "15:50", "00000000-0000-4000-8000-0000000000c1"],
-    [3, "08:40", "12:10", "00000000-0000-4000-8000-0000000000c1"], [3, "13:00", "17:20", "00000000-0000-4000-8000-0000000000c3"],
-    [4, "09:10", "13:00", "00000000-0000-4000-8000-0000000000c1"],
-  ];
-  const start = new Date(`${weekStart}T12:00:00Z`);
-  return plan.flatMap(([offset, from, to, category], index) => {
-    const day = new Date(start);
-    day.setUTCDate(start.getUTCDate() + offset);
-    const date = day.toISOString().slice(0, 10);
-    if (date >= today) return [];
-    const clockIn = fromZonedTime(`${date}T${from}:00`, "Asia/Jerusalem");
-    const clockOut = fromZonedTime(`${date}T${to}:00`, "Asia/Jerusalem");
-    return [{ id: `demo-${index}`, clock_in: clockIn.toISOString(), clock_out: clockOut.toISOString(), category_id: category, note: null }];
-  });
+  days.forEach((day, index) => { day.parts = [...partsByDay[index]].map(([tone, minutes]) => ({ tone, minutes })).filter((part) => part.minutes > 0); });
+  return { days, todaySegments, todayLegend: [...legendMap.values()], nowMinute, firstClockIn };
 }

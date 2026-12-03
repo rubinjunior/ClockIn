@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatInTimeZone } from "date-fns-tz";
-import { CalendarClock, ChevronLeft, ChevronRight, FilePenLine, ListChecks, Tag, TimerReset } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, FilePenLine, Pencil, Plus } from "lucide-react";
 import { EntryEditorProvider, EntryEditorTrigger } from "@/components/entries/entry-editor";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
 import { StopActiveEntryButton } from "@/components/entries/stop-active-entry-button";
@@ -9,7 +9,7 @@ import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { measureServerTask } from "@/lib/performance/server-timing";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { formatLocalDate, formatMinutes, formatTime } from "@/lib/formatting";
-import { demoEntries, isDemoMode } from "@/lib/demo";
+import { demoCategories, demoEntries, isDemoMode } from "@/lib/demo";
 import { he } from "@/lib/i18n/he";
 import { summarizeEntriesByDay } from "@/lib/entries/entry-summary";
 import { israelMonth, israelToday } from "@/lib/time/israel";
@@ -69,7 +69,7 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
       updated_at: entry.updated_at,
       created_at: entry.created_at,
     }));
-    categories = [];
+    categories = demoCategories();
   } else {
     const [profile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
     const [entriesResult, categoriesResult] = await measureServerTask("entries-data", Promise.all([
@@ -83,6 +83,7 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
     timezone = profile.timezone;
   }
 
+  const categoryTones = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
   const { days, totalMinutes, openEntries } = summarizeEntriesByDay(entries ?? [], timezone);
   const previousMonth = shiftMonth(month, -1);
@@ -92,81 +93,85 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
 
   return (
     <EntryEditorProvider categories={categories} timezone={timezone}>
-      <div className="grid gap-6">
-        <header className="app-page-header flex flex-wrap items-end justify-between gap-4">
-          <div><p className="muted text-sm">{he.entries.pageSubtitle}</p><h1 className="text-3xl font-extrabold">{he.entries.title}</h1></div>
-          <EntryEditorTrigger ariaLabel={he.entries.add} showLabel />
+      <div className="mx-auto grid w-full max-w-3xl gap-4 sm:gap-5">
+        <header className="app-page-header flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1>{he.entries.title}</h1>
+            <p id="entries-month-title" className="muted text-sm">{monthLabel}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <nav className="month-nav" aria-label={he.entries.selectedMonth}>
+              <Link href={`/app/entries?month=${previousMonth}`} aria-label={he.entries.previousMonth}><ChevronRight aria-hidden size={20} /></Link>
+              {nextMonth <= currentMonth
+                ? <Link href={`/app/entries?month=${nextMonth}`} aria-label={he.entries.nextMonth}><ChevronLeft aria-hidden size={20} /></Link>
+                : <button type="button" disabled aria-label={he.entries.noFutureMonths}><ChevronLeft aria-hidden size={20} /></button>}
+            </nav>
+            <EntryEditorTrigger ariaLabel={he.entries.add} className="entries-add button-primary"><Plus aria-hidden size={22} /><span className="entries-add-label">{he.entries.add}</span></EntryEditorTrigger>
+          </div>
         </header>
 
-        <section className="card grid gap-4 p-4 sm:p-5" aria-labelledby="entries-month-title">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="muted text-sm">{he.entries.selectedMonth}</p><h2 id="entries-month-title" className="text-xl font-extrabold">{monthLabel}</h2></div>
-            <div className="flex items-center gap-2">
-              <Link href={`/app/entries?month=${previousMonth}`} className="grid size-11 place-items-center rounded-full bg-[var(--background)] text-[var(--primary)]" aria-label={he.entries.previousMonth}><ChevronRight aria-hidden /></Link>
-              {nextMonth <= currentMonth ? <Link href={`/app/entries?month=${nextMonth}`} className="grid size-11 place-items-center rounded-full bg-[var(--background)] text-[var(--primary)]" aria-label={he.entries.nextMonth}><ChevronLeft aria-hidden /></Link> : <button type="button" disabled className="grid size-11 place-items-center rounded-full bg-[var(--background)] text-[var(--text-secondary)] opacity-40" aria-label={he.entries.noFutureMonths}><ChevronLeft aria-hidden /></button>}
-            </div>
-          </div>
-          <form className="flex flex-wrap items-end gap-3">
+        <section className="grid grid-cols-3 gap-2 sm:gap-3" aria-label={he.entries.monthSummary}>
+          <div className="stat-tile tone-1"><p className="stat-tile-label">{he.entries.monthWorked}</p><p className="stat-tile-value metric-value text-start">{formatMinutes(totalMinutes)}</p></div>
+          <div className="stat-tile tone-5"><p className="stat-tile-label">{he.entries.reportingDays}</p><p className="stat-tile-value metric-value text-start">{days.length}</p></div>
+          <div className="stat-tile tone-2"><p className="stat-tile-label">{he.entries.entriesCount}</p><p className="stat-tile-value metric-value text-start">{entries?.length ?? 0}</p></div>
+        </section>
+
+        <details className="no-print rounded-2xl px-4 py-1 shadow-[var(--shadow-soft)]">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[var(--primary-hover)]">{he.entries.chooseMonth}</summary>
+          <form className="flex flex-wrap items-end gap-3 pb-3">
             <label className="field min-w-48 flex-1 sm:max-w-60" htmlFor="entries-month"><span>{he.entries.chooseMonth}</span><input id="entries-month" name="month" type="month" max={currentMonth} defaultValue={month} className="input" /></label>
             <button className="button-secondary">{he.entries.showMonth}</button>
             {month !== currentMonth && <Link className="button-secondary" href="/app/entries">{he.entries.currentMonth}</Link>}
           </form>
-        </section>
+        </details>
 
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={he.entries.monthSummary}>
-          <SummaryCard icon={TimerReset} label={he.entries.monthWorked} value={formatMinutes(totalMinutes)} />
-          <SummaryCard icon={CalendarClock} label={he.entries.reportingDays} value={String(days.length)} />
-          <SummaryCard icon={ListChecks} label={he.entries.entriesCount} value={String(entries?.length ?? 0)} />
-          <SummaryCard icon={CalendarClock} label={he.entries.openEntries} value={String(openEntries)} alert={openEntries > 0} />
-        </section>
-
-        {openEntries > 0 && <section role="status" className="card flex flex-wrap items-center justify-between gap-3 border border-[var(--warning)] p-4"><div><h2 className="font-extrabold text-[var(--warning)]">{he.entries.openEntryTitle}</h2><p className="muted text-sm">{he.entries.openEntryDescription}</p></div><StopActiveEntryButton /></section>}
+        {openEntries > 0 && <section role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-[var(--warning-soft)] p-4"><div><h2 className="font-bold text-[var(--warning)]">{he.entries.openEntryTitle}</h2><p className="text-sm text-[var(--text-secondary)]">{he.entries.openEntryDescription}</p></div><StopActiveEntryButton /></section>}
 
         {error ? (
           <section className="card p-8 text-center"><p className="font-bold text-[var(--error)]">{he.errors.dataLoadTitle}</p><Link className="button-secondary mt-4" href="/app/entries">{he.common.retry}</Link></section>
         ) : days.length ? (
-          <section className="grid gap-4" aria-labelledby="entries-list-title">
+          <section className="grid gap-5" aria-labelledby="entries-list-title">
             <h2 id="entries-list-title" className="sr-only">{he.entries.dailyList}</h2>
-            {days.map((day) => (
-              <article className="card overflow-hidden" key={day.date}>
-                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] bg-[var(--background)] p-4 sm:px-5">
-                  <div><h3 className="font-extrabold">{formatLocalDate(day.entries[0].clock_in, { dateStyle: "full" })}</h3><p className="muted text-sm">{day.entries.length} {day.entries.length === 1 ? he.entries.singleEntry : he.entries.multipleEntries} · <b className="metric-value text-[var(--text-primary)]">{formatMinutes(day.minutes)}</b></p></div>
-                  {day.date <= today && <EntryEditorTrigger initialDate={day.date} ariaLabel={`${he.entries.addForDay} ${day.date}`} />}
+            {days.map((day, dayIndex) => (
+              <article className="history-day" key={day.date} aria-label={formatLocalDate(day.entries[0].clock_in, { dateStyle: "full" })}>
+                <header className="history-day-head">
+                  <h3 className="font-semibold">{day.date === today ? `${he.dashboard.today} · ` : ""}{formatLocalDate(day.entries[0].clock_in, { dateStyle: undefined, weekday: "long", day: "numeric", month: "numeric" })}</h3>
+                  <span className="flex items-center gap-1">
+                    <b className="metric-value text-[var(--text-primary)]">{formatMinutes(day.minutes)}</b>
+                    {day.date <= today && <EntryEditorTrigger initialDate={day.date} ariaLabel={`${he.entries.addForDay} ${day.date}`} className="grid size-11 place-items-center rounded-[14px] text-[var(--primary)] hover:bg-[var(--primary-soft)]" />}
+                  </span>
                 </header>
-                <div className="divide-y divide-[var(--border-soft)]">
-                  {day.entries.map((entry) => {
-                    const editable = editableEntry(entry, timezone);
-                    const minutes = entry.clock_out ? Math.max(0, Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60_000)) : null;
-                    return (
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4 sm:px-5" key={entry.id}>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                            <p className="metric-value text-lg font-extrabold">{formatTime(entry.clock_in)}–{entry.clock_out ? formatTime(entry.clock_out) : he.entries.open}</p>
-                            <b className={"metric-value " + (minutes === null ? "text-[var(--warning)]" : "text-[var(--primary)]")}>{minutes === null ? he.entries.active : formatMinutes(minutes)}</b>
-                          </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                            <span className="rounded-full bg-[var(--background)] px-3 py-1.5">{entry.source === "manual" ? he.entries.manual : he.entries.workClock}</span>
-                            {entry.category_id && <span className="flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-3 py-1.5 font-bold text-[var(--primary)]"><Tag aria-hidden size={13} />{categoryNames.get(entry.category_id) ?? he.categories.archived}</span>}
-                            {entry.updated_at !== entry.created_at && <span className="rounded-full bg-[var(--warning-soft)] px-3 py-1.5 text-[var(--warning)]">{he.entries.edited}</span>}
-                            {entry.note && <span className="muted flex min-w-0 items-center gap-1"><FilePenLine aria-hidden size={14} /><span className="truncate">{entry.note}</span></span>}
-                          </div>
-                        </div>
-                        {editable ? <EntryEditorTrigger entry={editable} ariaLabel={`${he.entries.edit} ${formatTime(entry.clock_in)}`} /> : <span className="size-11" aria-hidden />}
-                      </div>
-                    );
-                  })}
-                </div>
+                {day.entries.map((entry, entryIndex) => {
+                  const editable = editableEntry(entry, timezone);
+                  const minutes = entry.clock_out ? Math.max(0, Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60_000)) : null;
+                  const tone = entry.category_id ? categoryTones.get(entry.category_id) ?? 0 : 0;
+                  const name = entry.category_id ? categoryNames.get(entry.category_id) ?? he.categories.archived : he.entries.noCategory;
+                  const body = <>
+                    <span className="history-entry-bar" aria-hidden />
+                    <span className="min-w-0 flex-1 text-start">
+                      <b className="block truncate">{name}</b>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--text-secondary)]">
+                        <span className="metric-value">{formatTime(entry.clock_in)} – {entry.clock_out ? formatTime(entry.clock_out) : he.entries.open}</span>
+                        {entry.source === "manual" && <span className="history-chip">{he.entries.manual}</span>}
+                        {entry.updated_at !== entry.created_at && <span className="history-chip">{he.entries.edited}</span>}
+                      </span>
+                      {entry.note && <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-[var(--text-secondary)]"><FilePenLine aria-hidden size={13} /><span className="truncate">{entry.note}</span></span>}
+                    </span>
+                    <b className={`metric-value shrink-0 ${minutes === null ? "text-[var(--success)]" : ""}`}>{minutes === null ? he.entries.active : formatMinutes(minutes)}</b>
+                    {editable && <Pencil aria-hidden size={16} className="shrink-0 text-[var(--status-future)]" />}
+                  </>;
+                  const style = { animationDelay: `${Math.min(dayIndex * 2 + entryIndex, 12) * 35}ms` };
+                  return editable
+                    ? <EntryEditorTrigger key={entry.id} entry={editable} ariaLabel={`${he.entries.edit} ${formatTime(entry.clock_in)}`} className={`history-entry tone-${tone} w-full border-0 text-[var(--text-primary)] transition-transform active:scale-[.98]`} style={style}>{body}</EntryEditorTrigger>
+                    : <div key={entry.id} className={`history-entry is-open tone-${tone}`} style={style}>{body}</div>;
+                })}
               </article>
             ))}
           </section>
         ) : (
-          <section className="card p-10 text-center"><CalendarClock className="mx-auto text-[var(--primary)]" size={40} aria-hidden /><h2 className="mt-4 text-xl font-extrabold">{he.entries.empty}</h2><p className="muted mt-1">{he.entries.emptyDescription}</p></section>
+          <section className="card p-10 text-center"><CalendarClock className="mx-auto text-[var(--primary)]" size={40} aria-hidden /><h2 className="mt-4 text-xl font-bold">{he.entries.empty}</h2><p className="muted mt-1">{he.entries.emptyDescription}</p></section>
         )}
       </div>
     </EntryEditorProvider>
   );
-}
-
-function SummaryCard({ icon: Icon, label, value, alert = false }: { icon: typeof CalendarClock; label: string; value: string; alert?: boolean }) {
-  return <article className={"card min-w-0 p-4 " + (alert ? "border border-[var(--warning)]" : "")}><Icon aria-hidden className={alert ? "text-[var(--warning)]" : "text-[var(--primary)]"} size={20} /><p className="muted mt-3 text-sm">{label}</p><b className="metric-value mt-1 block truncate text-xl">{value}</b></article>;
 }

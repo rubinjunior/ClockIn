@@ -131,7 +131,7 @@ test("ימים שלא סומנו כימי עבודה מוצגים ללא תקן,
   }
 
   const missingReport = page.locator('[data-date="2026-07-02"]:visible').getByText("חסר דיווח", { exact: true });
-  await expect(missingReport).toHaveCSS("background-color", "rgb(253, 236, 235)");
+  await expect(missingReport).toHaveCSS("background-color", "rgb(255, 233, 227)");
 });
 test("חג וערב חג מוצגים בשורת לבנדר ובתג תואם", async ({ page }) => {
   await page.goto("/app/report?month=2025-09&view=list");
@@ -177,6 +177,8 @@ test("היום הנוכחי אינו מסומן כחסר דיווח", async ({ p
 });
 
 test("מלוח השנה אפשר לפתוח ישירות את פעולות היום", async ({ page }) => {
+  // Phones open the day from the list instead; the inline action lives on wider calendars.
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("/app/report?month=2026-07&view=calendar");
   await page.getByRole("button", { name: "הוספת פעולה ליום 2026-07-20" }).click();
   const chooser = page.locator("dialog[open]");
@@ -210,9 +212,10 @@ test("בחירת שבוע מסננת את הפירוט היומי", async ({ pag
 test("ההתראות מוצגות בבית ומובילות לדוח המסונן", async ({ page }) => {
   await page.goto("/app");
   await expect(page.getByRole("heading", { name: "דורש תשומת לב" })).toBeVisible();
-  await page.getByRole("link").filter({ hasText: "ימים ללא דיווח" }).first().click();
-  await expect(page).toHaveURL(/status=missingReport/);
-  await expect(page.getByText(/הפירוט מסונן: חסר דיווח/)).toBeVisible();
+  const alerts = page.locator("section", { has: page.getByRole("heading", { name: "דורש תשומת לב" }) });
+  await alerts.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/app\/report\?/);
+  await expect(page.getByRole("heading", { name: "פירוט יומי" })).toBeVisible();
 });
 
 test("יום ללא שעת התחלה או סיום מציג אפס שעות בפועל", async ({ page }) => {

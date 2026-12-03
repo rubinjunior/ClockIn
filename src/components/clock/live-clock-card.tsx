@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import { CircleStop, Play, Plus } from "lucide-react";
+import { Play, Plus, Square } from "lucide-react";
 import { setActiveCategory, startClock, stopClock } from "@/actions/clock-actions";
-import { formatDuration, formatMinutes, formatTime } from "@/lib/formatting";
+import { formatMinutes, formatTime } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 
 export type ClockCategory = { id: string; name: string; tone: number };
 
 const LAST_CATEGORY_KEY = "clockin:last-category";
+const RING_RADIUS = 44;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 export function LiveClockCard({
   activeClockIn,
@@ -55,8 +57,10 @@ export function LiveClockCard({
   const elapsed = clockIn && now ? Math.max(0, Math.floor((now - new Date(clockIn).getTime()) / 1000)) : 0;
   const currentWorked = workedMinutes + Math.floor(elapsed / 60);
   const balance = currentWorked - expectedMinutes;
-  const progress = expectedMinutes > 0 ? Math.min(100, Math.round((currentWorked / expectedMinutes) * 100)) : 0;
+  const ratio = expectedMinutes > 0 ? Math.min(1, currentWorked / expectedMinutes) : 0;
+  const done = expectedMinutes > 0 && currentWorked >= expectedMinutes;
   const activeCategory = categories.find((item) => item.id === categoryId) ?? null;
+  const seconds = String(elapsed % 60).padStart(2, "0");
 
   function remember(id: string | null) {
     if (id) window.localStorage.setItem(LAST_CATEGORY_KEY, id);
@@ -93,57 +97,56 @@ export function LiveClockCard({
     });
   }
 
-  return <section className={`clock-hero ${clockIn ? "is-active" : "is-idle"}`} aria-labelledby="clock-title">
-    <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-center lg:gap-10">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <h2 id="clock-title" className="flex items-center gap-2 font-semibold">
-            <span className={clockIn ? "live-dot" : "idle-dot"} aria-hidden />
-            {he.dashboard.title}
-            <span className="clock-hero-soft font-normal">· {clockIn ? he.clock.active : he.clock.inactive}</span>
-          </h2>
-          {clockIn && <span className="clock-hero-soft">{he.clock.startedAt} <b className="metric-value">{formatTime(clockIn)}</b></span>}
-        </div>
-        <time className="clock-hero-time metric-value mt-2 block text-start" dateTime={clockIn ? `PT${elapsed}S` : undefined}>{formatDuration(elapsed)}</time>
-        <dl className="clock-hero-metrics mt-3">
-          <div><dt>{he.clock.today}</dt><dd className="metric-value">{formatMinutes(currentWorked)}</dd></div>
-          <div><dt>{he.clock.expected}</dt><dd className="metric-value">{formatMinutes(expectedMinutes)}</dd></div>
-          <div><dt>{he.clock.balance}</dt><dd className={`metric-value ${balance < 0 ? "is-negative" : "is-positive"}`}>{formatMinutes(balance)}</dd></div>
-        </dl>
-      </div>
+  const ringLabel = expectedMinutes > 0 ? `${he.clock.ofTarget} ${formatMinutes(expectedMinutes)} ${he.clock.todayTarget}` : he.clock.noTarget;
 
-      <div className="grid gap-3">
-        {categories.length > 0 ? (
-          <div>
-            <p id="clock-category-label" className="clock-hero-soft mb-2 text-sm">{clockIn ? he.clock.categoryNow : he.clock.categoryPick}</p>
-            <div className="category-chips" role="radiogroup" aria-labelledby="clock-category-label">
-              {categories.map((category) => {
-                const selected = category.id === categoryId;
-                return <button
-                  key={category.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`category-chip tone-${category.tone}`}
-                  onClick={() => choose(category.id)}
-                >
-                  <span className="legend-swatch" aria-hidden />
-                  {category.name}
-                </button>;
-              })}
-            </div>
-          </div>
-        ) : (
-          <Link href="/app/settings" className="clock-hero-soft inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline"><Plus aria-hidden size={16} />{he.clock.addCategories}</Link>
-        )}
-        <button onClick={toggle} disabled={pending} className="hero-action">
-          {pending ? <span className="spinner" aria-hidden /> : clockIn ? <CircleStop aria-hidden size={20} /> : <Play aria-hidden size={20} />}
-          {pending ? he.clock.updating : clockIn ? he.clock.stop : he.clock.start}
-          {!pending && !clockIn && activeCategory && <span className="hero-action-meta">· {activeCategory.name}</span>}
-        </button>
-        {feedback && <p role={feedback.ok ? "status" : "alert"} className={`hero-feedback ${feedback.ok ? "is-ok" : "is-error"}`}>{feedback.message}</p>}
+  return <section className="card clock-hero" aria-labelledby="clock-title">
+    <h2 id="clock-title" className="sr-only">{he.dashboard.title}</h2>
+    <p className={`clock-status ${clockIn ? "is-active" : "is-idle"}`}>
+      <span className={clockIn ? "live-dot" : "idle-dot"} aria-hidden />
+      {clockIn ? he.clock.active : he.clock.inactive}
+      {clockIn && activeCategory && <span>· {activeCategory.name}</span>}
+    </p>
+
+    <div className={`clock-ring${done ? " is-done" : ""}`}>
+      <svg viewBox="0 0 100 100" aria-hidden>
+        <circle className="clock-ring-track" cx="50" cy="50" r={RING_RADIUS} fill="none" strokeWidth="9" />
+        {ratio > 0 && <circle className="clock-ring-value" cx="50" cy="50" r={RING_RADIUS} fill="none" strokeWidth="9" strokeLinecap="round" strokeDasharray={RING_LENGTH} strokeDashoffset={RING_LENGTH * (1 - ratio)} style={{ ["--ring-full" as string]: RING_LENGTH }} />}
+      </svg>
+      <div className="clock-ring-center">
+        <p className="clock-ring-time metric-value" aria-label={`${he.clock.todayWorked} ${formatMinutes(currentWorked)}`}>
+          {formatMinutes(currentWorked)}{clockIn && <small aria-hidden>:{seconds}</small>}
+        </p>
+        <p className="clock-ring-label">{done ? he.clock.targetDone : ringLabel}</p>
       </div>
     </div>
-    {expectedMinutes > 0 && <span className="clock-hero-bar" role="progressbar" aria-label={he.clock.todayWorked} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></span>}
+
+    <dl className="clock-metrics">
+      <div><dt>{he.clock.clockedInAt}</dt><dd className="metric-value">{clockIn ? formatTime(clockIn) : "—"}</dd></div>
+      <div><dt>{he.clock.shift}</dt><dd className="metric-value">{clockIn ? formatMinutes(Math.floor(elapsed / 60)) : "—"}</dd></div>
+      <div><dt>{he.clock.balance}</dt><dd className={`metric-value ${balance < 0 ? "is-negative" : "is-positive"}`}>{formatMinutes(balance)}</dd></div>
+    </dl>
+
+    {categories.length > 0 ? (
+      <div className="grid w-full gap-2">
+        <p id="clock-category-label" className="muted text-sm">{clockIn ? he.clock.categoryNow : he.clock.categoryPick}</p>
+        <div className="category-chips" role="radiogroup" aria-labelledby="clock-category-label">
+          {categories.map((category) => (
+            <button key={category.id} type="button" role="radio" aria-checked={category.id === categoryId} className={`category-chip tone-${category.tone}`} onClick={() => choose(category.id)}>
+              <span className="legend-swatch" aria-hidden />
+              {category.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    ) : (
+      <Link href="/app/settings" className="section-link"><Plus aria-hidden size={16} />{he.clock.addCategories}</Link>
+    )}
+
+    <button onClick={toggle} disabled={pending} className={`hero-action ${clockIn ? "is-stop" : "is-start"}`}>
+      {pending ? <span className="spinner" aria-hidden /> : clockIn ? <Square aria-hidden size={18} fill="currentColor" /> : <Play aria-hidden size={20} fill="currentColor" />}
+      {pending ? he.clock.updating : clockIn ? he.clock.stop : he.clock.start}
+      {!pending && !clockIn && activeCategory && <span className="hero-action-meta">· {activeCategory.name}</span>}
+    </button>
+    {feedback && <p role={feedback.ok ? "status" : "alert"} className={`hero-feedback ${feedback.ok ? "is-ok" : "is-error"}`}>{feedback.message}</p>}
   </section>;
 }

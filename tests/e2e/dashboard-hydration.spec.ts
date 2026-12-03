@@ -7,7 +7,7 @@ test("שעון הדאשבורד נטען ללא שגיאת hydration", async ({ 
   });
 
   await page.goto("/app");
-  await expect(page.getByRole("heading", { name: "היום שלך" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ציר היום" })).toBeVisible();
   await page.waitForTimeout(1200);
   expect(hydrationErrors).toEqual([]);
 });
@@ -19,12 +19,13 @@ test("הפעלת השעון מציגה משוב חזותי ברור", async ({ p
 });
 test("הדאשבורד מציג פעולה יומית לפני מידע משני", async ({ page }) => {
   await page.goto("/app");
-  const clock = page.getByRole("heading", { name: "היום שלך" });
-  const week = page.getByRole("heading", { name: "התקדמות השבוע" });
-  await expect(clock).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const clockAction = page.locator(".hero-action");
+  const week = page.getByRole("heading", { name: "השבוע", exact: true });
+  await expect(clockAction).toBeVisible();
   await expect(week).toBeVisible();
-  expect((await clock.boundingBox())?.y ?? 0).toBeLessThan((await page.getByRole("heading", { name: "השבוע שלי", exact: true }).first().boundingBox())?.y ?? 0);
-  await expect(page.getByRole("progressbar", { name: "התקדמות השבוע" })).toHaveAttribute("aria-valuenow", /\d+/);
+  expect((await clockAction.boundingBox())?.y ?? 0).toBeLessThan((await week.boundingBox())?.y ?? 0);
+  await expect(page.getByRole("list", { name: "שעות עבודה לפי יום בשבוע הנוכחי" }).getByRole("listitem")).toHaveCount(7);
   await expect(page.locator("dialog")).toHaveCount(0);
 });
 

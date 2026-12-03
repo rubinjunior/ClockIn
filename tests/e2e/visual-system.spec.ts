@@ -9,9 +9,9 @@ test("מערכת העיצוב נשארת תקינה ברוחב 375px", async ({ 
     font: getComputedStyle(document.body).fontFamily,
   }));
   expect(visualState.fits).toBe(true);
-  expect(visualState.primary).toBe("#4c5ce6");
+  expect(visualState.primary).toBe("#2a5ff0");
   expect(visualState.font).toContain("Rubik");
-  const clockAction = page.locator("section").filter({ has: page.getByRole("heading", { name: "היום שלך" }) }).getByRole("button");
+  const clockAction = page.locator(".hero-action");
   const box = await clockAction.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
@@ -27,7 +27,7 @@ test("הדוח נשאר ללא גלילה אופקית בטאבלט", async ({ p
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/app/report");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await expect(page.locator(".app-sidebar")).toBeHidden();
+  await expect(page.locator(".app-topbar")).toBeHidden();
   await expect(page.locator(".app-bottom-nav")).toBeVisible();
 });
 
@@ -40,12 +40,12 @@ test("הניווט מתאים את עצמו למובייל ולדסקטופ", as
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(page.locator(".app-bottom-nav")).toBeHidden();
-  const sidebar = page.locator(".app-sidebar");
-  await expect(sidebar).toBeVisible();
-  expect((await sidebar.boundingBox())?.width).toBe(240);
+  const topbar = page.locator(".app-topbar");
+  await expect(topbar).toBeVisible();
+  await expect(topbar.getByRole("link", { name: "היום", exact: true })).toHaveAttribute("aria-current", "page");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(sidebar).toBeVisible();
+  await expect(topbar).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
