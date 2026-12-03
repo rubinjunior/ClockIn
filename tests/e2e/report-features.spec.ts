@@ -50,27 +50,23 @@ test("כרטיס הפלוס פותח את שדה הקטגוריה בהגדרות
 
 test("אפשר להוסיף דיווח ליום ישירות מתוך הדוח", async ({ page }) => {
   await page.goto("/app/report?month=2026-07");
-  await page.getByRole("button", { name: /הוספת פעולה ליום 2026-07/ }).first().click();
-  const chooser = page.locator("dialog[open]");
-  await expect(chooser.getByRole("heading", { name: "מה תרצו לעדכן?" })).toBeVisible();
-  await chooser.getByRole("button", { name: /דיווח שעות 2026-07/ }).click();
+  await page.locator('[data-date="2026-07-01"]').click();
+  const sheet = page.locator("dialog[open]");
+  await expect(sheet.getByRole("heading", { name: /1 ביולי/ })).toBeVisible();
+  await sheet.getByRole("button", { name: "הוספת משמרת 2026-07-01" }).click();
   const modal = page.locator("dialog[open]");
   await expect(modal.getByRole("heading", { name: "הוספת דיווח" })).toBeVisible();
-  await expect(modal.getByRole("combobox", { name: "קטגוריה" })).toBeVisible();
-  await expect(modal.getByText("ניתן לדווח עד סוף היום הנוכחי; ימים עתידיים חסומים")).toBeVisible();
-  await expect(modal.getByLabel("כניסה")).toHaveAttribute("max", /T23:59$/);
+  await expect(modal.getByRole("radiogroup", { name: "קטגוריה" })).toBeVisible();
   await expect(modal.getByLabel("סיבת השינוי")).toHaveCount(0);
   await expect(page.locator("dialog[open]")).toHaveCount(1);
   await modal.getByRole("button", { name: "שמירה" }).click();
   await expect(page.getByRole("status").filter({ hasText: "הדיווח נשמר לצורך ההדגמה" })).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
-
 test("אפשר להוסיף יום חופשה בלי לצאת מהדוח", async ({ page }) => {
   await page.goto("/app/report?month=2026-07&view=list");
-  await page.getByRole("button", { name: "הוספת פעולה ליום 2026-07-01" }).click();
-  const chooser = page.locator("dialog[open]");
-  await chooser.getByRole("button", { name: "יום חופשה", exact: true }).click();
+  await page.locator('[data-date="2026-07-01"]').click();
+  await page.locator("dialog[open]").getByRole("button", { name: "יום חופשה", exact: true }).click();
   const vacationDialog = page.locator("dialog[open]");
   await expect(vacationDialog.getByRole("heading", { name: "יום חופשה" })).toBeVisible();
   await expect(vacationDialog.getByText("תקן")).toBeVisible();
@@ -79,57 +75,36 @@ test("אפשר להוסיף יום חופשה בלי לצאת מהדוח", async
   await expect(page.getByRole("status").filter({ hasText: "יום החופשה נשמר לצורך ההדגמה" })).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
-
 test("אפשר להזין שעות מאוחרות מהשעה הנוכחית בתוך אותו היום", async ({ page }) => {
   const today = israelToday();
   await page.goto(`/app/report?month=${today.slice(0, 7)}&view=list`);
-  await page.getByRole("button", { name: `הוספת פעולה ליום ${today}` }).click();
-  await page.locator("dialog[open]").getByRole("button", { name: `דיווח שעות ${today}` }).click();
+  await page.locator(`[data-date="${today}"]`).click();
+  await page.locator("dialog[open]").getByRole("button", { name: `הוספת משמרת ${today}` }).click();
   const modal = page.locator("dialog[open]");
-  await modal.getByLabel("כניסה").fill(`${today}T22:00`);
-  await modal.getByLabel("יציאה").fill(`${today}T23:00`);
+  await modal.getByLabel("כניסה").fill("2200");
+  await modal.getByLabel("יציאה").fill("2300");
+  await expect(modal.locator("output")).toHaveText("01:00");
   await modal.getByRole("button", { name: "שמירה" }).click();
   await expect(page.getByRole("status").filter({ hasText: "הדיווח נשמר לצורך ההדגמה" })).toBeVisible();
 });
-test("טבלת הפירוט מציגה את שבע העמודות המבוקשות ושומרת על יישור", async ({ page }) => {
+test("רשימת הימים קומפקטית ומציגה שעות והפרש לכל יום", async ({ page }) => {
   await page.goto("/app/report?month=2026-07&view=list");
-  const dailyTable = page.getByRole("table", { name: "פירוט יומי" });
-  await expect(dailyTable).toBeVisible();
-  expect(await dailyTable.locator('[role="columnheader"]').allTextContents()).toEqual([
-    "תאריך",
-    "שעת התחלה",
-    "שעת סיום",
-    "שעות בפועל",
-    "הערות",
-    "סטטוס",
-    "עריכה",
-  ]);
-  const row = dailyTable.locator("[data-date]:visible").first();
-  await expect(row.getByRole("cell")).toHaveCount(7);
-  const container = row.locator('[data-cell="worked"]');
-  const value = container.locator(":scope > span.metric-value");
-  await expect(value).toBeVisible();
-  const centers = await Promise.all([container.boundingBox(), value.boundingBox()]);
-  expect(centers[0]).not.toBeNull();
-  expect(centers[1]).not.toBeNull();
-  const cellCenter = centers[0]!.x + centers[0]!.width / 2;
-  const valueCenter = centers[1]!.x + centers[1]!.width / 2;
-  expect(Math.abs(cellCenter - valueCenter)).toBeLessThanOrEqual(1);
-  await expect(value).toHaveCSS("direction", "ltr");
-  await expect(container).toContainText("תקן 08:30" );
-  await expect(container).toContainText("הפרש −08:30" );
+  const row = page.locator('[data-date="2026-07-01"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("00:00");
+  await expect(row).toContainText("−08:30");
+  await expect(row).toContainText("חסר דיווח");
+  expect((await row.boundingBox())?.height ?? 0).toBeLessThan(90);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 test("ימים שלא סומנו כימי עבודה מוצגים ללא תקן, הפרש או חוסר", async ({ page }) => {
   await page.goto("/app/report?month=2026-07&view=list");
   for (const date of ["2026-07-03", "2026-07-04"]) {
     const row = page.locator(`[data-date="${date}"]:visible`);
-    await expect(row.locator('[data-cell="worked"] > span.metric-value')).toHaveText("00:00");
-    await expect(row.locator('[data-cell="worked"]')).not.toContainText("תקן");
-    await expect(row.locator('[data-cell="status"]')).toContainText("—");
-    await expect(row.locator('[data-cell="status"]')).not.toContainText("חסר דיווח");
+    await expect(row).toHaveAttribute("data-status", "unscheduled");
+    await expect(row).not.toContainText("−");
+    await expect(row).not.toContainText("חסר דיווח");
   }
-
   const missingReport = page.locator('[data-date="2026-07-02"]:visible').getByText("חסר דיווח", { exact: true });
   await expect(missingReport).toHaveCSS("background-color", "rgb(255, 233, 227)");
 });
@@ -140,22 +115,19 @@ test("חג וערב חג מוצגים בשורת לבנדר ובתג תואם", 
 
   await expect(holidayEve).toHaveAttribute("data-status", "shortened");
   await expect(holidayEve).toHaveCSS("background-color", "rgb(250, 248, 255)");
-  await expect(holidayEve.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(241, 236, 255)");
-
   await expect(holiday).toHaveAttribute("data-status", "holiday");
   await expect(holiday).toHaveCSS("background-color", "rgb(246, 242, 255)");
-  await expect(holiday.locator('[data-cell="status"] span').last()).toHaveCSS("background-color", "rgb(239, 232, 255)");
+  await expect(holiday.locator(".day-tag")).toHaveCSS("background-color", "rgb(239, 232, 255)");
 });
-
 test("ביום עתידי דיווח שעות חסום אך יום חופשה זמין", async ({ page }) => {
   let futureWorkday = shiftDate(israelToday(), 1);
   while (new Date(futureWorkday + "T12:00:00Z").getUTCDay() > 4) futureWorkday = shiftDate(futureWorkday, 1);
-  await page.goto(`/app/report?month=${futureWorkday.slice(0, 7)}&view=list`);
-  await page.getByRole("button", { name: `הוספת פעולה ליום ${futureWorkday}` }).click();
-  const chooser = page.locator("dialog[open]");
-  await expect(chooser.getByRole("button", { name: `דיווח שעות ${futureWorkday}` })).toBeDisabled();
-  await expect(chooser.getByRole("button", { name: "יום חופשה", exact: true })).toBeEnabled();
-  await expect(chooser.getByText("דיווח שעות עתידי חסום, אך אפשר לתכנן יום חופשה.")).toBeVisible();
+  await page.goto(`/app/report?month=${futureWorkday.slice(0, 7)}&view=list&future=1`);
+  await page.locator(`[data-date="${futureWorkday}"]`).click();
+  const sheet = page.locator("dialog[open]");
+  await expect(sheet.getByRole("button", { name: `הוספת משמרת ${futureWorkday}` })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "יום חופשה", exact: true })).toBeEnabled();
+  await expect(sheet.getByText("דיווח שעות עתידי חסום, אך אפשר לתכנן יום חופשה.")).toBeVisible();
 });
 test("שכר משוער מוצג בבית ולא בדוח", async ({ page }) => {
   await page.goto("/app");
@@ -173,19 +145,15 @@ test("היום הנוכחי אינו מסומן כחסר דיווח", async ({ p
   await page.goto(`/app/report?month=${today.slice(0, 7)}&view=list`);
   const day = page.locator(`[data-report-date="${today}"]:visible`);
   await expect(day).toBeVisible();
-  await expect(day.locator('[data-cell="status"]')).not.toContainText("חסר דיווח");
+  await expect(day).not.toContainText("חסר דיווח");
 });
-
 test("מלוח השנה אפשר לפתוח ישירות את פעולות היום", async ({ page }) => {
-  // Phones open the day from the list instead; the inline action lives on wider calendars.
-  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto("/app/report?month=2026-07&view=calendar");
-  await page.getByRole("button", { name: "הוספת פעולה ליום 2026-07-20" }).click();
-  const chooser = page.locator("dialog[open]");
-  await expect(chooser.getByRole("heading", { name: "מה תרצו לעדכן?" })).toBeVisible();
-  await expect(chooser.getByRole("button", { name: "יום חופשה", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: /פתיחת היום 2026-07-20/ }).click();
+  const sheet = page.locator("dialog[open]");
+  await expect(sheet.getByRole("button", { name: "הוספת משמרת 2026-07-20" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "יום חופשה", exact: true })).toBeEnabled();
 });
-
 test("הדוח מציג תמיד מצב נוכחי ללא בחירת טווח", async ({ page }) => {
   await page.goto("/app/report?month=2026-07&mode=full");
   await expect(page.getByRole("heading", { name: "מאזן נוכחי" })).toBeVisible();
@@ -204,7 +172,7 @@ test("בחירת שבוע מסננת את הפירוט היומי", async ({ pag
   await page.goto("/app/report?month=2026-07");
   await page.getByRole("link").filter({ hasText: "שבוע 1" }).first().click();
   await expect(page).toHaveURL(/week=2026-07-01/);
-  await expect(page.getByText("הפירוט מסונן: שבוע 1", { exact: true })).toBeVisible();
+  await expect(page.getByText(/הפירוט מסונן: שבוע 1/)).toBeVisible();
   await expect(page.locator("[data-date]:visible")).toHaveCount(7);
   await expect(page.getByText("שבוע 6", { exact: true })).toHaveCount(0);
 });
@@ -218,21 +186,18 @@ test("ההתראות מוצגות בבית ומובילות לדוח המסונ�
   await expect(page.getByRole("heading", { name: "פירוט יומי" })).toBeVisible();
 });
 
-test("יום ללא שעת התחלה או סיום מציג אפס שעות בפועל", async ({ page }) => {
+test("יום ללא דיווחים מציג אפס שעות בפועל", async ({ page }) => {
   await page.goto("/app/report?month=2026-07&view=list");
   const day = page.locator('[data-date="2026-07-01"]:visible');
-  await expect(day.locator('[data-cell="start"]')).toContainText("—");
-  await expect(day.locator('[data-cell="end"]')).toContainText("—");
-  await expect(day.locator('[data-cell="worked"]').getByText("00:00", { exact: true })).toBeVisible();
+  await expect(day.getByText("00:00", { exact: true })).toBeVisible();
 });
-test("יום עתידי מציג אפס שעות ללא זמני דיווח", async ({ page }) => {
+test("ימים עתידיים מוסתרים עד שמבקשים להציג אותם", async ({ page }) => {
   const tomorrow = shiftDate(israelToday(), 1);
   await page.goto(`/app/report?month=${tomorrow.slice(0, 7)}&view=list`);
+  await expect(page.locator(`[data-date="${tomorrow}"]`)).toHaveCount(0);
+  await page.getByRole("link", { name: /הצגת ימים עתידיים/ }).click();
   const future = page.locator(`[data-date="${tomorrow}"]:visible`);
-  await expect(future.getByText("עתידי", { exact: true })).toBeVisible();
-  await expect(future.locator('[data-cell="start"]')).toContainText("—");
-  await expect(future.locator('[data-cell="end"]')).toContainText("—");
-  await expect(future.locator('[data-cell="worked"] > span.metric-value')).toHaveText("00:00");
+  await expect(future).toHaveAttribute("data-status", /future|unscheduled/);
 });
 test("המאזן והניתוחים מופיעים לפני הפירוט היומי והדוח לא מרנדר עשרות טפסים", async ({ page }) => {
   await page.goto("/app/report?month=2026-07");

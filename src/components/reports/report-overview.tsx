@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ChevronLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
-import { buildReportAnalytics, type ReportWeek } from "@/lib/reports/analytics";
+import { buildReportAnalytics } from "@/lib/reports/analytics";
 import { displayedWorkedMinutes } from "@/lib/reports/displayed-hours";
 
 type ReportAnalytics = ReturnType<typeof buildReportAnalytics>;
@@ -17,17 +17,7 @@ export type CompositionItem = {
   tone?: number;
 };
 
-function reportHref(month: string, params: Record<string, string>) {
-  return "?" + new URLSearchParams({ month, view: "list", ...params }).toString();
-}
-
-function weekState(week: ReportWeek) {
-  if (week.status === "current") return { label: he.report.weekCurrent, className: "bg-[var(--primary-soft)] text-[var(--primary-hover)]" };
-  if (week.status === "future") return { label: he.report.weekFuture, className: "bg-[var(--surface-muted)] text-[var(--text-secondary)]" };
-  return { label: he.report.weekCompleted, className: "bg-[var(--success-soft)] text-[var(--success)]" };
-}
-
-export function ReportOverview({ analytics, month, composition, vacationMinutes }: { analytics: ReportAnalytics; month: string; composition: CompositionItem[]; vacationMinutes: number }) {
+export function ReportOverview({ analytics, composition, vacationMinutes }: { analytics: ReportAnalytics; composition: CompositionItem[]; vacationMinutes: number }) {
   const positive = analytics.balanceToDateMinutes >= 0;
   const displayedWork = displayedWorkedMinutes(analytics.workedToDateMinutes, vacationMinutes);
   const progressTarget = analytics.targetToDateMinutes || analytics.fullTargetMinutes;
@@ -65,7 +55,7 @@ export function ReportOverview({ analytics, month, composition, vacationMinutes 
         </dl>
       </section>
 
-      <section className="card p-5 sm:p-6" aria-labelledby="composition-title">
+      <section className="card p-5 sm:p-6 lg:col-span-2" aria-labelledby="composition-title">
         <div className="section-head">
           <h2 id="composition-title" className="section-title">{he.report.compositionTitle}</h2>
           <Link href="/app/settings?newCategory=1#work-categories" aria-label={he.report.addCategoryCard} className="grid size-11 place-items-center rounded-[14px] text-[var(--primary)] hover:bg-[var(--primary-soft)]"><Plus aria-hidden size={20} /></Link>
@@ -88,30 +78,6 @@ export function ReportOverview({ analytics, month, composition, vacationMinutes 
         </ul>
       </section>
 
-      <section className="card p-5 sm:p-6" aria-labelledby="weekly-summary-title">
-        <h2 id="weekly-summary-title" className="section-title">{he.report.weeklySummary}</h2>
-        <ul className="mt-3 grid gap-2">
-          {analytics.weeks.map((week) => {
-            const state = weekState(week);
-            const presence = week.workedMinutes + week.creditedMinutes;
-            const weekRatio = week.expectedMinutes > 0 ? Math.min(1, presence / week.expectedMinutes) : 0;
-            return <li key={week.key}>
-              <Link href={reportHref(month, { week: week.key })} className="grid gap-2 rounded-2xl bg-[var(--background)] p-3 transition-colors hover:bg-[var(--primary-soft)]">
-                <span className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <b>{he.report.week} {week.number}</b>
-                  <span className="flex items-center gap-2">
-                    <span className="metric-value">{formatMinutes(presence)} / {formatMinutes(week.expectedMinutes)}</span>
-                    <span className={`metric-value font-bold ${week.balanceMinutes < 0 ? "text-[var(--error)]" : "text-[var(--success)]"}`}>{formatMinutes(week.balanceMinutes)}</span>
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${state.className}`}>{state.label}</span>
-                    <ChevronLeft aria-hidden size={16} className="text-[var(--status-future)]" />
-                  </span>
-                </span>
-                <span className={`progress-track !h-2${weekRatio >= 1 ? " is-done" : ""}`} aria-hidden><span style={{ width: `${weekRatio * 100}%` }} /></span>
-              </Link>
-            </li>;
-          })}
-        </ul>
-      </section>
     </div>
   );
 }

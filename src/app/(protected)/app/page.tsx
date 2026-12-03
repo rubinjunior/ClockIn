@@ -20,7 +20,7 @@ import { demoCategories, demoReportRows, demoWeekEntries, isDemoMode } from "@/l
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
-import { elapsedCurrentDayTarget, shiftEndMinute } from "@/lib/reports/current-target";
+import { elapsedCurrentDayTarget, shiftDefaults, shiftEndMinute } from "@/lib/reports/current-target";
 import { estimateMonthlyCompensation, type CompensationEstimate, type CompensationTerm } from "@/lib/reports/compensation";
 import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
@@ -251,7 +251,7 @@ export default async function DashboardPage() {
   const firstName = (profile?.displayName ?? "").trim().split(/\s+/)[0];
 
   return (
-    <EntryEditorProvider categories={categories} timezone={timezone}>
+    <EntryEditorProvider categories={categories} timezone={timezone} shift={shiftDefaults(todayStartTime, todayExpected)}>
       <div className="grid gap-4 sm:gap-5">
         <header className="app-page-header flex items-center justify-between gap-3">
           <div className="min-w-0">

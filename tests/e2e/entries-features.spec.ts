@@ -6,11 +6,13 @@ test("דיווח חדש נפתח בלי לבקש סיבת שינוי", async ({ 
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByRole("heading", { name: "הוספת דיווח" })).toBeVisible();
   await expect(dialog.getByLabel("סיבת השינוי")).toHaveCount(0);
-  await expect(dialog.getByLabel("כניסה")).toHaveAttribute("max", /T/);
-  await dialog.getByLabel("כניסה").fill("2020-01-02T09:00");
-  await dialog.getByLabel("יציאה").fill("2020-01-02T17:30");
-  await expect(dialog.getByLabel("יציאה")).toHaveAttribute("min", "2020-01-02T09:00");
-  await expect(dialog.getByText("08:30", { exact: true })).toBeVisible();
+  await dialog.getByLabel("כניסה").fill("0900");
+  await dialog.getByLabel("יציאה").fill("1730");
+  await expect(dialog.locator("output")).toHaveText("08:30");
+  // An end before the start is treated as a shift that ends the next day.
+  await dialog.getByLabel("יציאה").fill("0100");
+  await expect(dialog.getByText("מסתיים למחרת")).toBeVisible();
+  await expect(dialog.locator("output")).toHaveText("16:00");
 });
 
 test("מסך השעות מציג סיכום חודשי קל ועורך יחיד", async ({ page }) => {

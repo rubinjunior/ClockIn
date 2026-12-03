@@ -1,9 +1,8 @@
 "use client";
 
 import { createContext, useContext, useId, useRef, useState, useTransition } from "react";
-import { CalendarDays, Palmtree, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+import { CalendarDays, Trash2, TriangleAlert, X } from "lucide-react";
 import { cancelReportVacation, saveReportVacation } from "@/actions/report-leave-actions";
-import { EntryEditorTrigger } from "@/components/entries/entry-editor";
 import { formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
 
@@ -30,12 +29,11 @@ const DayActionContext = createContext<DayActionContextValue | null>(null);
 export function ReportDayActionProvider({ children }: { children: React.ReactNode }) {
   const [selection, setSelection] = useState<DaySelection | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
-  const chooser = useRef<HTMLDialogElement>(null);
   const vacationDialog = useRef<HTMLDialogElement>(null);
 
   function open(nextSelection: DaySelection) {
     setSelection(nextSelection);
-    window.requestAnimationFrame(() => chooser.current?.showModal());
+    window.requestAnimationFrame(() => vacationDialog.current?.showModal());
   }
 
   return (
@@ -44,7 +42,6 @@ export function ReportDayActionProvider({ children }: { children: React.ReactNod
       {selection && (
         <DayActionDialogs
           key={`${selection.date}-${selection.vacation?.id ?? "new"}`}
-          chooserRef={chooser}
           vacationDialogRef={vacationDialog}
           selection={selection}
           onClose={() => setSelection(null)}
@@ -56,40 +53,30 @@ export function ReportDayActionProvider({ children }: { children: React.ReactNod
   );
 }
 
-export function ReportDayAction(props: DaySelection) {
+/** Opens the vacation dialog for a day (the day sheet decides when it is offered). */
+export function useVacationDialog() {
   const context = useContext(DayActionContext);
   if (!context) throw new Error("report_day_action_provider_missing");
-  return (
-    <button type="button" aria-label={`${props.vacation ? he.report.editDayAction : he.report.addDayAction} ${props.date}`} className="grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]" onClick={() => context.open(props)}>
-      {props.vacation ? <Pencil aria-hidden size={17} /> : <Plus aria-hidden size={17} />}
-    </button>
-  );
+  return context.open;
 }
 
-function DayActionDialogs({ chooserRef, vacationDialogRef, selection, onClose, onResult }: {
-  chooserRef: React.RefObject<HTMLDialogElement | null>;
+export type { DaySelection as VacationSelection };
+
+function DayActionDialogs({ vacationDialogRef, selection, onClose, onResult }: {
   vacationDialogRef: React.RefObject<HTMLDialogElement | null>;
   selection: DaySelection;
   onClose: () => void;
   onResult: (result: { ok: boolean; message: string } | null) => void;
 }) {
-  const chooserTitleId = useId();
   const vacationTitleId = useId();
   const [duration, setDuration] = useState<"full" | "partial">(selection.vacation?.partialMinutes == null ? "full" : "partial");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const formattedDate = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(selection.date + "T12:00:00Z"));
-  const noWorkTarget = selection.expectedMinutes <= 0;
 
   function close(dialog: React.RefObject<HTMLDialogElement | null>) {
     dialog.current?.close();
     onClose();
-  }
-
-  function openVacation() {
-    chooserRef.current?.close();
-    setMessage("");
-    window.requestAnimationFrame(() => vacationDialogRef.current?.showModal());
   }
 
   function showResult(result: { ok: boolean; message: string }) {
@@ -124,27 +111,12 @@ function DayActionDialogs({ chooserRef, vacationDialogRef, selection, onClose, o
 
   return (
     <>
-      <dialog ref={chooserRef} aria-labelledby={chooserTitleId} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] border-0 bg-white p-0 shadow-2xl backdrop:bg-black/50">
-        <div className="grid gap-5 p-5 sm:p-7">
+      <dialog ref={vacationDialogRef} aria-labelledby={vacationTitleId} onClose={onClose} className="sheet">
+        <span className="sheet-grab" aria-hidden />
+        <form action={submitVacation} className="sheet-body">
           <header className="flex items-center justify-between gap-3">
-            <div><h2 id={chooserTitleId} className="text-2xl font-extrabold">{he.report.chooseDayAction}</h2><p className="muted mt-1 text-sm">{formattedDate}</p></div>
-            <button type="button" aria-label={he.common.close} className="grid size-11 place-items-center rounded-full bg-[var(--background)]" onClick={() => close(chooserRef)}><X aria-hidden /></button>
-          </header>
-          <div className="grid gap-3">
-            <EntryEditorTrigger ariaLabel={`${he.report.addWorkReport} ${selection.date}`} initialDate={selection.date} showLabel labelOverride={he.report.addWorkReport} disabled={!selection.allowTimeEntry} onBeforeOpen={() => { chooserRef.current?.close(); onClose(); }} />
-            {!selection.allowTimeEntry && <p className="muted -mt-1 text-xs">{he.report.futureWorkBlocked}</p>}
-            <button type="button" className="button-secondary w-full" disabled={(noWorkTarget && !selection.vacation) || selection.hasOtherLeave} onClick={openVacation}><Palmtree aria-hidden size={20} />{selection.vacation ? he.report.editVacationDay : he.report.addVacationDay}</button>
-            {noWorkTarget && !selection.vacation && <p className="muted -mt-1 text-xs">{he.report.noVacationNeeded}</p>}
-            {selection.hasOtherLeave && <p className="muted -mt-1 text-xs">{he.report.otherLeaveExists}</p>}
-          </div>
-        </div>
-      </dialog>
-
-      <dialog ref={vacationDialogRef} aria-labelledby={vacationTitleId} className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-0 bg-white p-0 shadow-2xl backdrop:bg-black/50">
-        <form action={submitVacation} className="grid gap-5 p-5 sm:p-7">
-          <header className="flex items-center justify-between gap-3">
-            <div><h2 id={vacationTitleId} className="text-2xl font-extrabold">{selection.vacation ? he.report.editVacationDay : he.report.addVacationDay}</h2><p className="muted mt-1 text-sm">{formattedDate}</p></div>
-            <button type="button" aria-label={he.common.close} className="grid size-11 place-items-center rounded-full bg-[var(--background)]" onClick={() => close(vacationDialogRef)}><X aria-hidden /></button>
+            <div><h2 id={vacationTitleId} className="text-xl font-bold">{selection.vacation ? he.report.editVacationDay : he.report.addVacationDay}</h2><p className="muted mt-1 text-sm">{formattedDate}</p></div>
+            <button type="button" aria-label={he.common.close} className="sheet-close" onClick={() => close(vacationDialogRef)}><X aria-hidden size={20} /></button>
           </header>
           <input type="hidden" name="id" value={selection.vacation?.id ?? ""} />
           <input type="hidden" name="date" value={selection.date} />

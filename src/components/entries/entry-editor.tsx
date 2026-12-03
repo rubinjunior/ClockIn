@@ -5,12 +5,13 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useTransition,
 } from "react";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { Clock3, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Clock3, Pencil, Plus, Trash2, Wand2, X } from "lucide-react";
 import { deleteEntry, saveEntry } from "@/actions/entry-actions";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
 import { he } from "@/lib/i18n/he";
@@ -27,13 +28,19 @@ type EditorContextValue = {
 
 const EditorContext = createContext<EditorContextValue | null>(null);
 
+export type ShiftDefaults = { start: string; end: string };
+const DEFAULT_SHIFT: ShiftDefaults = { start: "09:00", end: "17:00" };
+
 export function EntryEditorProvider({
   categories,
   timezone,
+  shift,
   children,
 }: {
   categories: EntryFormCategory[];
   timezone: string;
+  /** Usual start/end times, used to prefill new shifts and for the quick-fill chip. */
+  shift?: ShiftDefaults;
   children: React.ReactNode;
 }) {
   const [selection, setSelection] = useState<EditorSelection | null>(null);
@@ -59,6 +66,8 @@ export function EntryEditorProvider({
           dialogRef={dialog}
           categories={categories}
           timezone={timezone}
+          shift={shift ?? DEFAULT_SHIFT}
+          hasSchedule={Boolean(shift)}
           selection={selection}
           onClose={() => setSelection(null)}
           onResult={setNotice}
@@ -106,7 +115,7 @@ export function EntryEditorTrigger({
     <button
       type="button"
       aria-label={ariaLabel}
-      className={className ?? (showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]")}
+      className={className ?? (showLabel ? (variant === "secondary" ? "button-secondary" : "button-primary") : "grid size-11 place-items-center rounded-[14px] bg-[var(--primary-soft)] text-[var(--primary)]")}
       style={style}
       disabled={disabled}
       onClick={() => {
@@ -125,6 +134,8 @@ function EntryDialog({
   dialogRef,
   categories,
   timezone,
+  shift,
+  hasSchedule,
   selection,
   onClose,
   onResult,
@@ -132,129 +143,180 @@ function EntryDialog({
   dialogRef: React.RefObject<HTMLDialogElement | null>;
   categories: EntryFormCategory[];
   timezone: string;
+  shift: ShiftDefaults;
+  hasSchedule: boolean;
   selection: EditorSelection;
   onClose: () => void;
   onResult: (result: { ok: boolean; message: string }) => void;
 }) {
-  const form = useRef<HTMLFormElement>(null);
   const titleId = useId();
-  const [latestAllowedLocal, setLatestAllowedLocal] = useState("");
+  const dateId = useId();
+  const startId = useId();
+  const endId = useId();
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const { entry, initialDate } = selection;
-  const defaultStart = entry?.clockInLocal ?? (initialDate ? initialDate + "T09:00" : "");
-  const defaultEnd = entry?.clockOutLocal ?? (initialDate ? initialDate + "T17:00" : "");
-  const [clockInLocal, setClockInLocal] = useState(defaultStart);
-  const [clockOutLocal, setClockOutLocal] = useState(defaultEnd);
-  const durationMinutes = clockInLocal && clockOutLocal
-    ? Math.round((fromZonedTime(clockOutLocal, timezone).getTime() - fromZonedTime(clockInLocal, timezone).getTime()) / 60_000)
-    : null;
-  const invalidRange = durationMinutes !== null && durationMinutes <= 0;
-
-  useEffect(() => {
-    const update = () => setLatestAllowedLocal(formatInTimeZone(new Date(), timezone, "yyyy-MM-dd") + "T23:59");
-    update();
-    const timer = window.setInterval(update, 60_000);
-    return () => window.clearInterval(timer);
-  }, [timezone]);
+  const today = formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
+  const [date, setDate] = useState(entry?.clockInLocal.slice(0, 10) ?? initialDate ?? today);
+  const [start, setStart] = useState(entry?.clockInLocal.slice(11, 16) ?? shift.start);
+  const [end, setEnd] = useState(entry?.clockOutLocal.slice(11, 16) ?? shift.end);
+  const [categoryId, setCategoryId] = useState(() => {
+    if (entry) return entry.categoryId ?? "";
+    // New entries start with the category used last on the clock.
+    const remembered = window.localStorage.getItem("clockin:last-category");
+    return categories.some((category) => category.id === remembered && category.isActive) ? remembered! : "";
+  });
+  const [editingDate, setEditingDate] = useState(false);
+  const [showNote, setShowNote] = useState(Boolean(entry?.note));
+  const [showReason, setShowReason] = useState(false);
+  const range = useMemo(() => resolveRange(date, start, end, timezone), [date, start, end, timezone]);
+  const futureDate = date > today;
+  const invalid = !range || range.minutes <= 0 || range.minutes > 24 * 60 || futureDate;
+  const dateLabel = date ? new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long" }).format(new Date(date + "T12:00:00Z")) : "";
+  const choices = categories.filter((category) => category.isActive || category.id === entry?.categoryId);
 
   function close() {
     dialogRef.current?.close();
   }
 
+  function fillShift() {
+    setStart(shift.start);
+    setEnd(shift.end);
+  }
+
+  function fillUntilNow() {
+    setDate(today);
+    setEnd(formatInTimeZone(new Date(), timezone, "HH:mm"));
+  }
+
   function submit(formData: FormData) {
-    const clockIn = String(formData.get("clockInLocal"));
-    const clockOut = String(formData.get("clockOutLocal"));
-    formData.set("clockIn", fromZonedTime(clockIn, timezone).toISOString());
-    formData.set("clockOut", fromZonedTime(clockOut, timezone).toISOString());
-    if (!entry) formData.set("reason", he.entries.manual);
+    if (!range || invalid) return;
+    formData.set("clockIn", range.clockIn.toISOString());
+    formData.set("clockOut", range.clockOut.toISOString());
+    formData.set("categoryId", categoryId);
+    const reason = String(formData.get("reason") ?? "").trim();
+    formData.set("reason", reason.length >= 3 ? reason : entry ? he.entries.defaultEditReason : he.entries.manual);
     startTransition(async () => {
       const result = await saveEntry(formData);
-      setMessage(result.message ?? "");
+      setMessage(result.ok ? "" : result.message ?? "");
       onResult({ ok: result.ok, message: result.message ?? "" });
-      if (result.ok) {
-        close();
-      }
+      if (result.ok) close();
     });
   }
 
   function remove() {
-    if (!entry || !form.current) return;
-    const reason = String(new FormData(form.current).get("reason") ?? "").trim();
-    if (reason.length < 3) {
-      setMessage(he.entries.deleteReason);
-      return;
-    }
+    if (!entry) return;
     if (!window.confirm(he.entries.deleteConfirm)) return;
+    const field = dialogRef.current?.querySelector<HTMLInputElement>("input[name=reason]");
+    const reason = field?.value.trim() ?? "";
     startTransition(async () => {
-      const result = await deleteEntry(entry.id, reason);
-      setMessage(result.message);
+      const result = await deleteEntry(entry.id, reason.length >= 3 ? reason : he.entries.defaultDeleteReason);
+      setMessage(result.ok ? "" : result.message);
       onResult({ ok: result.ok, message: result.message });
-      if (result.ok) {
-        close();
-      }
+      if (result.ok) close();
     });
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      onClose={onClose}
-      aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-[28px] border-0 bg-white p-0 shadow-2xl backdrop:bg-black/50"
-    >
-      <form ref={form} action={submit} className="grid gap-5 p-5 sm:p-7">
-        <header className="flex items-center justify-between gap-3">
-          <div>
-            <h2 id={titleId} className="text-2xl font-extrabold">{entry ? he.entries.edit : he.entries.add}</h2>
-            <p className="muted text-sm">{he.entries.timezoneHint}</p>
+    <dialog ref={dialogRef} onClose={onClose} aria-labelledby={titleId} className="sheet">
+      <span className="sheet-grab" aria-hidden />
+      <form action={submit} className="sheet-body">
+        <header className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-xl font-bold">{entry ? he.entries.edit : he.entries.add}</h2>
+            <p className="text-sm text-[var(--text-secondary)]">
+              {dateLabel}
+              {!editingDate && <> · <button type="button" className="font-semibold text-[var(--primary-hover)] underline-offset-4 hover:underline" onClick={() => setEditingDate(true)}>{he.entries.changeDate}</button></>}
+            </p>
           </div>
-          <button type="button" aria-label={he.entries.closeDialog} className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--background)]" onClick={close}>
-            <X aria-hidden />
-          </button>
+          <button type="button" aria-label={he.entries.closeDialog} className="sheet-close" onClick={close}><X aria-hidden size={20} /></button>
         </header>
         {entry && <input type="hidden" name="id" value={entry.id} />}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={he.entries.clockIn} name="clockInLocal" type="datetime-local" value={clockInLocal} onChange={(event) => setClockInLocal(event.target.value)} max={latestAllowedLocal || undefined} required />
-          <Field label={he.entries.clockOut} name="clockOutLocal" type="datetime-local" value={clockOutLocal} onChange={(event) => setClockOutLocal(event.target.value)} min={clockInLocal || undefined} max={latestAllowedLocal || undefined} aria-invalid={invalidRange || undefined} required />
+        {editingDate && <div className="field"><label htmlFor={dateId}>{he.entries.date}</label><input id={dateId} className="input" type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} required /></div>}
+
+        {(hasSchedule || date === today) && <div className="flex flex-wrap gap-2">
+          {hasSchedule && <button type="button" className="quick-chip" onClick={fillShift}><Wand2 aria-hidden size={15} />{he.entries.bySchedule} <span className="metric-value">{shift.start}–{shift.end}</span></button>}
+          {date === today && <button type="button" className="quick-chip" onClick={fillUntilNow}><Clock3 aria-hidden size={15} />{he.entries.untilNow}</button>}
+        </div>}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="time-field"><label htmlFor={startId}>{he.entries.clockIn}</label><TimeInput id={startId} name="startTime" value={start} onChange={setStart} /></div>
+          <div className="time-field"><label htmlFor={endId}>{he.entries.clockOut}</label><TimeInput id={endId} name="endTime" value={end} onChange={setEnd} invalid={invalid} /></div>
         </div>
-        <p className="muted -mt-3 text-xs">{he.entries.noFuture}</p>
-        <div className={`flex min-h-16 items-center gap-3 rounded-2xl border p-3 ${invalidRange ? "border-[var(--error)]/30 bg-[var(--error-soft)] text-[var(--error)]" : "border-[var(--border-soft)] bg-[var(--background)]"}`}>
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[var(--primary)]"><Clock3 aria-hidden size={19} /></span>
-          <div><span className="muted block text-xs">{he.entries.calculatedDuration}</span><output className="metric-value mt-0.5 block font-bold" aria-live="polite">{invalidRange ? he.entries.invalidRange : durationMinutes === null ? he.entries.selectTimes : formatMinutes(durationMinutes)}</output></div>
+        <div className={`duration-pill${invalid ? " is-invalid" : ""}`}>
+          <span>{futureDate ? he.entries.noFutureShort : !range ? he.entries.selectTimes : range.minutes > 24 * 60 ? he.entries.invalidRange : range.overnight ? he.entries.endsNextDay : he.entries.duration}</span>
+          <output className="metric-value" aria-live="polite">{range && !invalid ? formatMinutes(range.minutes) : "—"}</output>
         </div>
-        <label className="field">
-          <span>{he.entries.category}</span>
-          <select className="input" name="categoryId" defaultValue={entry?.categoryId ?? ""}>
-            <option value="">{he.entries.noCategory}</option>
-            {categories
-              .filter((category) => category.isActive || category.id === entry?.categoryId)
-              .map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}{category.isActive ? "" : " · " + he.categories.archived}
-                </option>
-              ))}
-          </select>
-        </label>
-        <Field label={he.entries.note + " (" + he.entries.optional + ")"} name="note" defaultValue={entry?.note ?? ""} />
-        {entry && <Field label={he.entries.editReason} name="reason" required />}
+
+        {choices.length > 0 && <div className="grid gap-2">
+          <p id={`${titleId}-category`} className="text-sm font-semibold text-[var(--text-secondary)]">{he.entries.category}</p>
+          <div className="category-chips !justify-start" role="radiogroup" aria-labelledby={`${titleId}-category`}>
+            {choices.map((category) => (
+              <button key={category.id} type="button" role="radio" aria-checked={categoryId === category.id} className={`category-chip tone-${(categories.indexOf(category) % 5) + 1}`} onClick={() => setCategoryId(category.id)}>
+                <span className="legend-swatch" aria-hidden />{category.name}
+              </button>
+            ))}
+            <button type="button" role="radio" aria-checked={categoryId === ""} className="category-chip tone-0" onClick={() => setCategoryId("")}>{he.entries.noCategory}</button>
+          </div>
+        </div>}
+
+        {showNote
+          ? <div className="field"><label htmlFor={`${titleId}-note`}>{he.entries.note}</label><input id={`${titleId}-note`} className="input" name="note" defaultValue={entry?.note ?? ""} maxLength={500} /></div>
+          : <button type="button" className="text-action justify-self-start" onClick={() => setShowNote(true)}><Plus aria-hidden size={16} />{he.entries.addNote}</button>}
+        {entry && (showReason
+          ? <div className="field"><label htmlFor={`${titleId}-reason`}>{he.entries.editReason} ({he.entries.optional})</label><input id={`${titleId}-reason`} className="input" name="reason" maxLength={250} /></div>
+          : <button type="button" className="text-action -mt-2 justify-self-start" onClick={() => setShowReason(true)}><Plus aria-hidden size={16} />{he.entries.addReason}</button>)}
+
         {message && <p role="alert" className="rounded-xl bg-[var(--error-soft)] p-3 text-sm text-[var(--error)]">{message}</p>}
-        <div className="flex flex-wrap gap-3">
-          <button className="button-primary flex-1" disabled={pending || invalidRange}>{pending ? he.entries.saving : he.common.save}</button>
-          <button type="button" className="button-secondary" disabled={pending} onClick={close}>{he.common.cancel}</button>
-          {entry && (
-            <button type="button" className="button-danger" disabled={pending} onClick={remove}>
-              <Trash2 aria-hidden size={18} />{he.entries.delete}
-            </button>
-          )}
+        <div className="flex gap-2">
+          <button className="button-primary min-h-[52px] flex-1 text-base" disabled={pending || invalid}>{pending ? he.entries.saving : he.common.save}</button>
+          {entry && <button type="button" aria-label={he.entries.delete} className="button-danger min-h-[52px] !px-4" disabled={pending} onClick={remove}><Trash2 aria-hidden size={19} /></button>}
         </div>
       </form>
     </dialog>
   );
 }
 
-function Field(props: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  const { label, ...inputProps } = props;
-  const id = String(inputProps.name) + "-" + useId();
-  return <div className="field"><label htmlFor={id}>{label}</label><input id={id} className="input" {...inputProps} /></div>;
+/** 24-hour time field that formats while typing ("0830" → "08:30") and completes on blur ("8" → "08:00"). */
+function TimeInput({ id, name, value, onChange, invalid = false }: { id: string; name: string; value: string; onChange: (value: string) => void; invalid?: boolean }) {
+  return <input
+    id={id}
+    name={name}
+    type="text"
+    inputMode="numeric"
+    autoComplete="off"
+    placeholder="00:00"
+    maxLength={5}
+    value={value}
+    aria-invalid={invalid || !isTime(value) || undefined}
+    onFocus={(event) => event.target.select()}
+    onChange={(event) => {
+      const digits = event.target.value.replace(/\D/g, "").slice(0, 4);
+      onChange(digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
+    }}
+    onBlur={() => onChange(completeTime(value))}
+    required
+  />;
+}
+
+function isTime(value: string) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  return Boolean(match && Number(match[1]) < 24 && Number(match[2]) < 60);
+}
+
+function completeTime(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return value;
+  const [hours, minutes] = digits.length <= 2 ? [digits, "00"] : digits.length === 3 ? [digits.slice(0, 1), digits.slice(1)] : [digits.slice(0, 2), digits.slice(2, 4)];
+  return `${hours.padStart(2, "0")}:${minutes.padEnd(2, "0")}`;
+}
+
+/** Builds the shift from one date and two times; an end before the start means the shift ends the next day. */
+function resolveRange(date: string, start: string, end: string, timezone: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isTime(start) || !isTime(end)) return null;
+  const overnight = end <= start;
+  const endDate = overnight ? new Date(new Date(`${date}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10) : date;
+  const clockIn = fromZonedTime(`${date}T${start.slice(0, 5)}:00`, timezone);
+  const clockOut = fromZonedTime(`${endDate}T${end.slice(0, 5)}:00`, timezone);
+  return { clockIn, clockOut, overnight, minutes: Math.round((clockOut.getTime() - clockIn.getTime()) / 60_000) };
 }

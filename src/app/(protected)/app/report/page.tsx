@@ -3,11 +3,11 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutList } from "lucide-react";
 import { ReportActions } from "@/components/reports/report-actions";
 import { ReportDayFocus } from "@/components/reports/report-day-focus";
-import { ReportDayAction, ReportDayActionProvider, type ReportVacation } from "@/components/reports/report-day-action";
+import { ReportDayActionProvider, type ReportVacation } from "@/components/reports/report-day-action";
+import { ReportDayButton, ReportDaySheetProvider, type DaySheetData } from "@/components/reports/report-day-sheet";
 import { ReportOverview, type CompositionItem } from "@/components/reports/report-overview";
 import { type EditableEntry, type EntryFormCategory } from "@/components/entries/entry-form";
 import { EntryEditorProvider } from "@/components/entries/entry-editor";
-import { ReportEntryPicker } from "@/components/reports/report-entry-picker";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { measureServerTask } from "@/lib/performance/server-timing";
@@ -20,8 +20,8 @@ import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { type LeaveEntryForBalance, type ScheduleForBalance } from "@/lib/leave/balances";
 import { israelMonth, israelToday } from "@/lib/time/israel";
-import { buildReportAnalytics, type ReportDayStatus } from "@/lib/reports/analytics";
-import { elapsedCurrentDayTarget } from "@/lib/reports/current-target";
+import { buildReportAnalytics, type ReportDayStatus, type ReportWeek } from "@/lib/reports/analytics";
+import { elapsedCurrentDayTarget, shiftDefaults } from "@/lib/reports/current-target";
 import { displayedWorkedMinutes } from "@/lib/reports/displayed-hours";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
 import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
@@ -81,7 +81,7 @@ function editableEntry(entry: ReportEntry, timezone: string): EditableEntry {
   };
 }
 
-export default async function ReportPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; editDate?: string; category?: string; status?: string; week?: string }> }) {
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ month?: string; view?: string; editDate?: string; category?: string; status?: string; week?: string; future?: string }> }) {
   const now = new Date();
   const params = await searchParams;
   const current = israelMonth(now);
@@ -90,7 +90,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const focusDate = /^\d{4}-\d{2}-\d{2}$/.test(params.editDate ?? "") ? params.editDate : undefined;
   const categoryFilter = params.category?.slice(0, 80);
   const statusValue = params.status?.slice(0, 40);
-  const statusFilter = (["future", "inProgress", "holiday", "shortened", "vacation", "sick", "incomplete", "missingReport", "missingHours", "overtime", "completed", "friday"] as const).find((value) => value === statusValue);
+  const statusFilter = (["attention", "future", "inProgress", "holiday", "shortened", "vacation", "sick", "incomplete", "missingReport", "missingHours", "overtime", "completed", "friday"] as const).find((value) => value === statusValue);
   const weekFilter = /^\d{4}-\d{2}-\d{2}$/.test(params.week ?? "") ? params.week : undefined;
   const start = month + "-01";
   const last = new Date(month + "-01T00:00:00Z");
@@ -226,12 +226,14 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     .reduce((sum, day) => sum + day.creditedAbsenceMinutes / day.expectedMinutes, 0);
   const monthLabel = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(new Date(month + "-01T12:00:00Z"));
   const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const toneByCategory = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
   const categorySummary = summarizeCategorizedSessions(reportEntries.map((entry) => ({ clockIn: entry.clock_in, clockOut: entry.clock_out, categoryId: entry.category_id })), timezone, start, end);
   const entriesByDate: Record<string, ReportEntry[]> = {};
   for (const entry of reportEntries) {
     const date = formatInTimeZone(entry.clock_in, timezone, "yyyy-MM-dd");
     (entriesByDate[date] ??= []).push(entry);
   }
+  for (const list of Object.values(entriesByDate)) list.sort((left, right) => left.clock_in.localeCompare(right.clock_in));
   const visibleCategories = categories.filter((category) => category.isActive || (categorySummary.totals[category.id] ?? 0) > 0);
   const fridayDays = days.filter((day) => new Date(day.date + "T12:00:00Z").getUTCDay() === 5 && day.workedMinutes > 0);
   const fridayMinutes = fridayDays.reduce((sum, day) => sum + day.workedMinutes, 0);
@@ -246,6 +248,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   if (vacationDays > 0) composition.push({ key: "vacation", label: he.report.vacationDays, minutes: vacationMinutes, days: vacationDays, href: reportHref(month, "list", { status: "vacation" }) });
   if (sickDays > 0) composition.push({ key: "sick", label: he.report.sickDays, minutes: sickMinutes, days: sickDays, href: reportHref(month, "list", { status: "sick" }) });
 
+  const shiftDay = days.find((day) => day.date === today && day.expectedMinutes > 0) ?? days.find((day) => day.expectedMinutes > 0);
+  const shift = shiftDay ? shiftDefaults(demoMode ? "08:30:00" : scheduledStartTimeForDate(shiftDay.date, schedules), shiftDay.expectedMinutes) : undefined;
   let visibleDays = days;
   let filterLabel: string | undefined;
   if (weekFilter) {
@@ -260,6 +264,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   } else if (categoryFilter && categoryNames.has(categoryFilter)) {
     visibleDays = days.filter((day) => (categorySummary.byDate[day.date]?.[categoryFilter] ?? 0) > 0);
     filterLabel = categoryNames.get(categoryFilter);
+  } else if (statusFilter === "attention") {
+    visibleDays = days.filter((day) => ATTENTION.has(analytics.statusByDate[day.date]));
+    filterLabel = he.report.needsFix;
   } else if (statusFilter === "friday") {
     visibleDays = fridayDays;
     filterLabel = he.report.fridayWork;
@@ -267,10 +274,46 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     visibleDays = days.filter((day) => analytics.statusByDate[day.date] === statusFilter);
     filterLabel = reportStatusLabel(statusFilter as ReportDayStatus);
   }
+  const showFuture = params.future === "1" || Boolean(filterLabel);
+  const hiddenFuture = showFuture ? 0 : visibleDays.filter((day) => day.future).length;
+  if (!showFuture) visibleDays = visibleDays.filter((day) => !day.future);
+  const attentionCount = days.filter((day) => ATTENTION.has(analytics.statusByDate[day.date])).length;
+  const sheetByDate: Record<string, DaySheetData> = {};
+  for (const day of days) {
+    const status = analytics.statusByDate[day.date];
+    sheetByDate[day.date] = {
+      date: day.date,
+      statusLabel: [day.holidayLabel ?? reportStatusLabel(status), day.expectedMinutes > 0 ? `${he.report.dailyStandard} ${formatMinutes(day.expectedMinutes)}` : null].filter(Boolean).join(" · "),
+      expectedMinutes: day.expectedMinutes,
+      workedMinutes: displayedWorkedMinutes(day.workedMinutes, status === "vacation" ? day.creditedAbsenceMinutes : 0),
+      balanceMinutes: day.finalBalanceMinutes,
+      showBalance: !day.future && status !== "inProgress" && (day.expectedMinutes > 0 || day.finalBalanceMinutes !== 0),
+      entries: (entriesByDate[day.date] ?? []).map((entry) => ({
+        id: entry.id,
+        start: formatTime(entry.clock_in, timezone),
+        end: formatTime(entry.clock_out, timezone),
+        minutes: Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60_000),
+        category: entry.category_id ? categoryNames.get(entry.category_id) ?? he.categories.archived : he.entries.noCategory,
+        tone: entry.category_id ? toneByCategory.get(entry.category_id) ?? 0 : 0,
+        note: entry.note,
+        editable: editableEntry(entry, timezone),
+      })),
+      allowTimeEntry: !day.future,
+      vacation: vacationByDate[day.date],
+      hasOtherLeave: Boolean(otherLeaveByDate[day.date]),
+    };
+  }
+  const filterChips = [
+    { key: "all", label: he.report.allDays, href: reportHref(month, "list"), active: !filterLabel },
+    { key: "attention", label: he.report.needsFix, href: reportHref(month, "list", { status: "attention" }), active: statusFilter === "attention", count: attentionCount },
+    { key: "vacation", label: he.report.vacationDays, href: reportHref(month, "list", { status: "vacation" }), active: statusFilter === "vacation" },
+    ...visibleCategories.filter((category) => (categorySummary.totals[category.id] ?? 0) > 0).map((category) => ({ key: category.id, label: category.name, href: reportHref(month, "list", { category: category.id }), active: categoryFilter === category.id })),
+  ];
 
   return (
-    <EntryEditorProvider categories={categories} timezone={timezone}>
+    <EntryEditorProvider categories={categories} timezone={timezone} shift={shift}>
       <ReportDayActionProvider>
+      <ReportDaySheetProvider>
       <div className="grid gap-4 sm:gap-5">
       <header className="app-page-header flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -286,10 +329,10 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         </div>
       </header>
 
-      <ReportOverview analytics={analytics} month={month} composition={composition} vacationMinutes={vacationToDateMinutes} />
+      <ReportOverview analytics={analytics} composition={composition} vacationMinutes={vacationToDateMinutes} />
 
 
-      <section>
+      <section className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="section-title">{he.report.daily}</h2>
           <div className="segmented-control no-print" role="group" aria-label={he.report.chooseView}>
@@ -298,99 +341,118 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
           </div>
         </div>
 
-        {filterLabel && <div className="no-print mb-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--primary-soft)] px-4 py-3 text-sm font-bold text-[var(--primary)]"><span>{he.report.activeFilter}: {filterLabel}</span><Link href={reportHref(month, "list")} className="min-h-11 rounded-full bg-white px-4 py-2.5">{he.report.clearFilter}</Link></div>}
+        {view === "list" && <nav className="filter-chips no-print mb-3" aria-label={he.report.filterDays}>
+          {filterChips.map((chip) => <Link key={chip.key} href={chip.href} className="filter-chip" aria-current={chip.active ? "true" : undefined}>{chip.label}{"count" in chip && chip.count ? <em className="metric-value">{chip.count}</em> : null}</Link>)}
+        </nav>}
+        {filterLabel && <p className="no-print mb-3 text-sm font-semibold text-[var(--primary-hover)]">{he.report.activeFilter}: {filterLabel} · <Link href={reportHref(month, "list")} className="underline underline-offset-4">{he.report.clearFilter}</Link></p>}
 
         {view === "calendar" ? (
-          <CalendarView days={days} statusByDate={analytics.statusByDate} month={month} entriesByDate={entriesByDate} categoryByDate={categorySummary.byDate} categoryNames={categoryNames} vacationByDate={vacationByDate} otherLeaveByDate={otherLeaveByDate} />
+          <CalendarView days={days} statusByDate={analytics.statusByDate} month={month} sheetByDate={sheetByDate} />
         ) : (
-          <ListView focusDate={focusDate} days={visibleDays} statusByDate={analytics.statusByDate} filtered={Boolean(filterLabel)} entriesByDate={entriesByDate} vacationByDate={vacationByDate} otherLeaveByDate={otherLeaveByDate} timezone={timezone} categoryNames={categoryNames} />
+          <ListView focusDate={focusDate} days={visibleDays} weeks={analytics.weeks} month={month} statusByDate={analytics.statusByDate} filtered={Boolean(filterLabel)} entriesByDate={entriesByDate} sheetByDate={sheetByDate} timezone={timezone} toneByCategory={toneByCategory} />
         )}
+        {view === "list" && (hiddenFuture > 0
+          ? <Link href={reportHref(month, "list", { future: "1" })} className="section-link no-print mt-2 w-full justify-center">{he.report.showFuture} ({hiddenFuture})</Link>
+          : params.future === "1" && !filterLabel && <Link href={reportHref(month, "list")} className="section-link no-print mt-2 w-full justify-center">{he.report.hideFuture}</Link>)}
       </section>
 
       </div>
+      </ReportDaySheetProvider>
       </ReportDayActionProvider>
     </EntryEditorProvider>
   );
 }
 
-function ListView({ focusDate, days, statusByDate, filtered, entriesByDate, vacationByDate, otherLeaveByDate, timezone, categoryNames }: {
+const ATTENTION = new Set<ReportDayStatus>(["missingReport", "missingHours", "incomplete"]);
+const TIMELINE_START = 6 * 60;
+const TIMELINE_SPAN = 16 * 60;
+
+function minuteOfDay(value: string, timezone: string) {
+  const [hours, minutes] = formatInTimeZone(value, timezone, "HH:mm").split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function ListView({ focusDate, days, weeks, month, statusByDate, filtered, entriesByDate, sheetByDate, timezone, toneByCategory }: {
   focusDate?: string;
   days: ReportDay[];
+  weeks: ReportWeek[];
+  month: string;
   statusByDate: Record<string, ReportDayStatus>;
   filtered: boolean;
   entriesByDate: Record<string, ReportEntry[]>;
-  vacationByDate: Record<string, ReportVacation>;
-  otherLeaveByDate: Record<string, true>;
+  sheetByDate: Record<string, DaySheetData>;
   timezone: string;
-  categoryNames: Map<string, string>;
+  toneByCategory: Map<string, number>;
 }) {
   if (!days.length) return <div className="card p-8 text-center"><p className="font-bold">{filtered ? he.report.filteredEmpty : he.report.empty}</p></div>;
-  const headers = [he.report.date, he.report.startTime, he.report.endTime, he.report.worked, he.report.notes, he.report.status, he.report.edit];
-  const grid = "md:grid-cols-[1.15fr_0.85fr_0.85fr_0.9fr_minmax(12rem,2fr)_1.2fr_0.9fr]";
+  const groups = weeks
+    .map((week) => ({ week, days: days.filter((day) => day.date >= week.startDate && day.date <= week.endDate).reverse() }))
+    .filter((group) => group.days.length > 0)
+    .reverse();
   return (
     <>
       <ReportDayFocus date={focusDate} />
-      <div className="grid gap-3 md:card md:block md:overflow-hidden" role="table" aria-label={he.report.daily}>
-        <div role="row" className={`hidden bg-[var(--primary-soft)] text-sm text-[var(--primary)] md:grid ${grid}`}>
-          {headers.map((header, index) => <div role="columnheader" className={`p-3 font-bold align-middle ${index === 0 || index === 4 || index === 5 ? "text-start" : "text-center"}`} key={header}>{header}</div>)}
-        </div>
-        {days.map((day) => {
-          const entries = entriesByDate[day.date] ?? [];
-          const notes = [...new Set([...entries.map((entry) => entry.note?.trim()), vacationByDate[day.date]?.note?.trim()].filter((note): note is string => Boolean(note)))];
-          const status = statusByDate[day.date];
-          return (
-            <article
-              role="row"
-              tabIndex={-1}
-              data-report-date={day.date}
-              data-date={day.date}
-              data-status={status}
-              key={day.date}
-              className={`card grid grid-cols-2 gap-3 p-4 md:rounded-none md:border-x-0 md:border-b-0 md:p-0 md:shadow-none md:grid ${grid}${status === "holiday" ? " report-row-holiday" : status === "shortened" ? " report-row-shortened" : ""}`}
-            >
-              <div role="cell" data-cell="date" className="text-start md:p-3">
-                <span className="muted block text-xs md:hidden">{he.report.date}</span>
-                <strong>{new Intl.DateTimeFormat("he-IL", { weekday: "short", day: "numeric", month: "numeric" }).format(new Date(day.date + "T12:00:00Z"))}</strong>
-              </div>
-              <ReportTimeCell cell="start" label={he.report.startTime} value={day.firstClockIn} timezone={timezone} />
-              <ReportTimeCell cell="end" label={he.report.endTime} value={day.lastClockOut} timezone={timezone} />
-              <DailyValue label={he.report.worked} minutes={day.workedMinutes} expectedMinutes={day.expectedMinutes} creditedMinutes={day.creditedAbsenceMinutes} balanceMinutes={day.finalBalanceMinutes} status={status} cell="worked" />
-              <div role="cell" data-cell="notes" className="col-span-2 min-w-0 md:col-auto md:p-3">
-                <span className="muted block text-xs md:hidden">{he.report.notes}</span>
-                <span className={notes.length ? "block break-words text-sm" : "muted block text-sm"}>{notes.length ? notes.join(" · ") : he.report.noNotes}</span>
-              </div>
-              <div role="cell" data-cell="status" className="md:p-3 md:text-start"><span className="muted mb-1 block text-xs md:hidden">{he.report.status}</span><StatusBadge status={status} label={day.holidayLabel ?? reportStatusLabel(status)} /></div>
-              <div role="cell" data-cell="actions" className="border-t border-[var(--border-soft)] pt-3 text-center md:border-0 md:p-2"><span className="muted mb-1 block text-xs md:hidden">{he.report.edit}</span><DayEntryActions date={day.date} entries={entries} timezone={timezone} categoryNames={categoryNames} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} /></div>
-            </article>
-          );
-        })}
+      <div className="grid gap-1" aria-label={he.report.daily} role="list">
+        {groups.map(({ week, days: weekDays }) => (
+          <div key={week.key} className="grid gap-2" role="listitem">
+            <Link href={reportHref(month, "list", { week: week.key })} className="week-head">
+              <span>{he.report.week} {week.number}</span>
+              <span className="metric-value">{formatMinutes(week.workedMinutes + week.creditedMinutes)} / {formatMinutes(week.expectedMinutes)}</span>
+            </Link>
+            {weekDays.map((day) => <DayRow key={day.date} day={day} status={statusByDate[day.date]} entries={entriesByDate[day.date] ?? []} sheet={sheetByDate[day.date]} timezone={timezone} toneByCategory={toneByCategory} />)}
+          </div>
+        ))}
       </div>
     </>
   );
 }
 
-function DailyValue({ label, minutes, expectedMinutes, creditedMinutes, balanceMinutes, status, cell }: { label: string; minutes: number; expectedMinutes: number; creditedMinutes: number; balanceMinutes: number; status: ReportDayStatus; cell: string }) {
-  const balanceTone = balanceMinutes < 0 ? "text-[var(--error)]" : balanceMinutes > 0 ? "text-[var(--success)]" : "text-[var(--text-secondary)]";
-  const showTargetDetail = expectedMinutes > 0 || balanceMinutes !== 0;
-  const vacationCredit = status === "vacation" && creditedMinutes > 0;
-  return <div role="cell" data-cell={cell} className="text-center md:p-3"><span className="muted block text-xs md:hidden">{label}</span><MinuteValue minutes={minutes + (vacationCredit ? creditedMinutes : 0)} />{vacationCredit ? <span className="mt-1 block text-[10px] leading-4 text-[var(--vacation)]">(<span className="metric-value inline-block">{formatMinutes(creditedMinutes)}</span> {he.report.vacationHoursIncluded})<span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span> : showTargetDetail && (status === "inProgress"
-    ? <span className="mt-1 block text-[10px] leading-4 text-[var(--text-secondary)]"><span>{he.report.dailyStandard} </span><span className="metric-value inline-block">{formatMinutes(expectedMinutes)}</span></span>
-    : <span className={`mt-1 block text-[10px] leading-4 ${balanceTone}` }><span>{he.report.dailyStandard} </span><span className="metric-value inline-block">{formatMinutes(expectedMinutes)}</span><span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span>)}</div>;
+function DayRow({ day, status, entries, sheet, timezone, toneByCategory }: { day: ReportDay; status: ReportDayStatus; entries: ReportEntry[]; sheet: DaySheetData; timezone: string; toneByCategory: Map<string, number> }) {
+  const weekday = he.weekdaysShort[new Date(day.date + "T12:00:00Z").getUTCDay()];
+  const label = day.holidayLabel ?? reportStatusLabel(status);
+  const shown = sheet.workedMinutes;
+  const tag = STATUS_TAGS[status];
+  return (
+    <ReportDayButton day={sheet} className="day-row" data-date={day.date} data-report-date={day.date} data-status={status} aria-label={`${he.report.openDay} ${day.date} · ${label} · ${formatMinutes(shown)}`}>
+      <span className="day-num"><b>{Number(day.date.slice(-2))}</b><small>{weekday}</small></span>
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        {entries.length > 0 ? <>
+          <span className="mini-bar" aria-hidden>
+            {entries.map((entry) => {
+              const start = Math.max(0, minuteOfDay(entry.clock_in, timezone) - TIMELINE_START);
+              const end = Math.min(TIMELINE_SPAN, Math.max(start + 10, minuteOfDay(entry.clock_out, timezone) - TIMELINE_START));
+              return <span key={entry.id} className={`tone-${entry.category_id ? toneByCategory.get(entry.category_id) ?? 0 : 0}`} style={{ left: `${(start / TIMELINE_SPAN) * 100}%`, width: `${((end - start) / TIMELINE_SPAN) * 100}%` }} />;
+            })}
+          </span>
+          <span className="truncate text-xs text-[var(--text-secondary)]"><span className="metric-value">{formatTime(entries[0].clock_in, timezone)} – {formatTime(entries[entries.length - 1].clock_out, timezone)}</span>{entries.length > 1 ? ` · ${entries.length} ${he.report.shiftsCount}` : ""}</span>
+        </> : tag ? <span><span className={`day-tag ${tag}`}>{label}</span></span> : <span className="text-xs text-[var(--text-secondary)]">{status === "unscheduled" ? he.report.unscheduled : label}</span>}
+      </span>
+      <span className="grid shrink-0 justify-items-end text-end">
+        <b className="metric-value">{shown > 0 || day.expectedMinutes > 0 ? formatMinutes(shown) : "—"}</b>
+        {sheet.showBalance && sheet.balanceMinutes !== 0
+          ? <small className={`metric-value text-xs font-semibold ${sheet.balanceMinutes < 0 ? "text-[var(--error)]" : "text-[var(--success)]"}`}>{sheet.balanceMinutes > 0 ? "+" : ""}{formatMinutes(sheet.balanceMinutes)}</small>
+          : status === "inProgress" && entries.length > 0 ? <small className="text-xs font-semibold text-[var(--primary-hover)]">{label}</small> : null}
+      </span>
+    </ReportDayButton>
+  );
 }
 
-function ReportTimeCell({ cell, label, value, timezone }: { cell: string; label: string; value: string | null; timezone: string }) {
-  return <div role="cell" data-cell={cell} className="text-center md:p-3"><span className="muted block text-xs md:hidden">{label}</span>{value ? <time className="metric-value" dateTime={value} dir="ltr">{formatTime(value, timezone)}</time> : <span className="muted" aria-label={he.report.noTime}>—</span>}</div>;
-}
+const STATUS_TAGS: Partial<Record<ReportDayStatus, string>> = {
+  missingReport: "bg-[var(--missing-report-soft)] text-[var(--missing-report)]",
+  incomplete: "bg-[var(--error-soft)] text-[var(--error)]",
+  vacation: "bg-white text-[var(--vacation)]",
+  sick: "bg-white text-[var(--sick)]",
+  holiday: "bg-[var(--holiday-soft)] text-[var(--holiday)]",
+  shortened: "bg-[var(--shortened-soft)] text-[var(--shortened)]",
+  future: "bg-[var(--surface-muted)] text-[var(--status-future)]",
+  inProgress: "bg-[var(--primary-soft)] text-[var(--primary-hover)]",
+};
 
-function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate, categoryNames, vacationByDate, otherLeaveByDate }: {
+function CalendarView({ days, statusByDate, month, sheetByDate }: {
   days: ReportDay[];
   statusByDate: Record<string, ReportDayStatus>;
   month: string;
-  entriesByDate: Record<string, ReportEntry[]>;
-  categoryByDate: Record<string, Record<string, number>>;
-  categoryNames: Map<string, string>;
-  vacationByDate: Record<string, ReportVacation>;
-  otherLeaveByDate: Record<string, true>;
+  sheetByDate: Record<string, DaySheetData>;
 }) {
   const offset = new Date(month + "-01T12:00:00Z").getUTCDay();
   return (
@@ -399,29 +461,18 @@ function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate
       <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-2">
         {Array.from({ length: offset }, (_, index) => <div key={"blank-" + index} aria-hidden />)}
         {days.map((day) => {
-          const entries = entriesByDate[day.date] ?? [];
-          const categoryMinutes = categoryByDate[day.date] ?? {};
           const status = statusByDate[day.date];
+          const sheet = sheetByDate[day.date];
+          const quiet = (status === "future" || status === "unscheduled") && sheet.workedMinutes === 0;
+          const label = day.holidayLabel ?? reportStatusLabel(status);
           return (
-            <article key={day.date} data-status={status} className="cal-day min-w-0 overflow-hidden">
-              <Link href={reportHref(month, "list", { editDate: day.date })} aria-label={`${he.report.openDay} ${day.date}`} className="absolute inset-0 rounded-[14px] sm:hidden" />
-              <div className="flex items-start justify-between gap-1">
-                <time className="text-sm font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
-                <span className="hidden sm:block"><ReportDayAction date={day.date} expectedMinutes={day.expectedMinutes} workedMinutes={day.workedMinutes} allowTimeEntry={!day.future} vacation={vacationByDate[day.date]} hasOtherLeave={Boolean(otherLeaveByDate[day.date])} /></span>
-              </div>
-              {(() => {
-                const shown = displayedWorkedMinutes(day.workedMinutes, status === "vacation" ? day.creditedAbsenceMinutes : 0);
-                const quiet = (status === "future" || status === "unscheduled") && shown === 0;
-                return quiet ? null : <>
-                  <p className="metric-value text-center text-[11px] font-bold sm:text-sm">{formatMinutes(shown)}</p>
-                  <p className="hidden truncate text-center text-[11px] font-semibold sm:block" title={day.holidayLabel ?? reportStatusLabel(status)}>{day.holidayLabel ?? reportStatusLabel(status)}</p>
-                </>;
-              })()}
-              <div className="hidden gap-1 lg:grid">
-                {Object.entries(categoryMinutes).slice(0, 2).map(([categoryId, minutes]) => <span key={categoryId} className="truncate rounded-md bg-white/70 px-1 py-0.5 text-[10px]" title={categoryNames.get(categoryId)}>{categoryNames.get(categoryId)} · {formatMinutes(minutes)}</span>)}
-              </div>
-              {entries.length > 1 && <p className="muted text-center text-[10px]">{entries.length} {he.entries.multipleEntries}</p>}
-            </article>
+            <ReportDayButton key={day.date} day={sheet} data-status={status} className="cal-day min-w-0 overflow-hidden border-0 text-[var(--text-primary)]" aria-label={`${he.report.openDay} ${day.date} · ${label}`}>
+              <time className="text-sm font-bold" dateTime={day.date}>{Number(day.date.slice(-2))}</time>
+              {!quiet && <>
+                <span className="metric-value text-center text-[11px] font-bold sm:text-sm">{formatMinutes(sheet.workedMinutes)}</span>
+                <span className="hidden truncate text-center text-[11px] font-semibold sm:block">{label}</span>
+              </>}
+            </ReportDayButton>
           );
         })}
       </div>
@@ -429,20 +480,6 @@ function CalendarView({ days, statusByDate, month, entriesByDate, categoryByDate
   );
 }
 
-function DayEntryActions({ date, entries, timezone, categoryNames, expectedMinutes, workedMinutes, allowTimeEntry, vacation, hasOtherLeave }: { date: string; entries: ReportEntry[]; timezone: string; categoryNames: Map<string, string>; expectedMinutes: number; workedMinutes: number; allowTimeEntry: boolean; vacation?: ReportVacation; hasOtherLeave: boolean }) {
-  const dateLabel = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "numeric" }).format(new Date(date + "T12:00:00Z"));
-  const editableEntries = entries.map((entry) => ({ id: entry.id, startTime: formatTime(entry.clock_in, timezone), endTime: formatTime(entry.clock_out, timezone), duration: formatMinutes(Math.round((new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime()) / 60_000)), category: entry.category_id ? categoryNames.get(entry.category_id) ?? he.entries.noCategory : he.entries.noCategory, note: entry.note ?? "", editable: editableEntry(entry, timezone) }));
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-1">
-      <ReportEntryPicker entries={editableEntries} dateLabel={dateLabel} />
-      <ReportDayAction date={date} expectedMinutes={expectedMinutes} workedMinutes={workedMinutes} allowTimeEntry={allowTimeEntry} vacation={vacation} hasOtherLeave={hasOtherLeave} />
-    </div>
-  );
-}
-
-function MinuteValue({ minutes }: { minutes: number }) {
-  return <span className="metric-value inline-flex min-w-[6.5ch] justify-center text-center" dir="ltr">{formatMinutes(minutes)}</span>;
-}
 function reportStatusLabel(status: ReportDayStatus) {
   if (status === "future") return he.report.future;
   if (status === "inProgress") return he.report.inProgress;
@@ -456,24 +493,4 @@ function reportStatusLabel(status: ReportDayStatus) {
   if (status === "missingHours") return he.report.statusMissingHours;
   if (status === "overtime") return he.status.overtime;
   return he.report.completed;
-}
-
-function StatusBadge({ status, label, compact = false }: { status: ReportDayStatus; label: string; compact?: boolean }) {
-  const tones: Record<ReportDayStatus, string> = {
-    future: "bg-[var(--surface-muted)] text-[var(--status-future)]",
-    inProgress: "bg-[var(--primary-soft)] text-[var(--primary)]",
-    unscheduled: "text-[var(--text-secondary)]",
-    holiday: "bg-[var(--holiday-soft)] text-[var(--holiday)]",
-    shortened: "bg-[var(--shortened-soft)] text-[var(--shortened)]",
-    vacation: "bg-[var(--vacation-soft)] text-[var(--vacation)]",
-    sick: "bg-[var(--sick-soft)] text-[var(--sick)]",
-    incomplete: "bg-[var(--error-soft)] text-[var(--error)]",
-    missingReport: "border border-[var(--missing-report-border)] bg-[var(--missing-report-soft)] text-[var(--missing-report)]",
-    missingHours: "bg-[var(--error-soft)] text-[var(--error)]",
-    overtime: "bg-[var(--success-soft)] text-[var(--success)]",
-    completed: "bg-[var(--success-soft)] text-[var(--success)]",
-  };
-  const size = compact ? "max-w-full truncate px-1.5 py-0.5 text-[10px] sm:px-2" : "px-3 py-1 text-xs";
-  if (status === "unscheduled") return <span aria-label={label} title={label} className="muted inline-flex justify-center">—</span>;
-  return <span title={label} className={`inline-flex rounded-full font-bold ${size} ${tones[status]}`}>{label}</span>;
 }

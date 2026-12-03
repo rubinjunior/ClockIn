@@ -49,3 +49,10 @@ export function shiftEndMinute(startTime: string | null, targetMinutes: number) 
   const start = startTime ? clockMinutes(startTime) : null;
   return start == null ? null : start + Math.max(0, Math.round(targetMinutes));
 }
+
+/** Usual shift as HH:mm strings for prefilling manual entries, or undefined when there's no schedule. */
+export function shiftDefaults(startTime: string | null, targetMinutes: number) {
+  const end = shiftEndMinute(startTime, targetMinutes);
+  if (!startTime || end == null || targetMinutes <= 0 || end >= 24 * 60) return undefined;
+  return { start: startTime.slice(0, 5), end: `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}` };
+}
