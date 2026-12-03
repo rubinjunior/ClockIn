@@ -12,6 +12,7 @@ test("מערכת העיצוב נשארת תקינה ברוחב 375px", async ({ 
   expect(visualState.primary).toBe("#2a5ff0");
   expect(visualState.font).toContain("Rubik");
   const clockAction = page.locator(".hero-action");
+  await expect(clockAction).toBeVisible();
   const box = await clockAction.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 });

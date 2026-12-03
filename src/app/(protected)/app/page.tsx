@@ -20,7 +20,7 @@ import { demoCategories, demoReportRows, demoWeekEntries, isDemoMode } from "@/l
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
-import { elapsedCurrentDayTarget } from "@/lib/reports/current-target";
+import { elapsedCurrentDayTarget, shiftEndMinute } from "@/lib/reports/current-target";
 import { estimateMonthlyCompensation, type CompensationEstimate, type CompensationTerm } from "@/lib/reports/compensation";
 import { expectedMinutesForDate, reconcileReportDays, scheduledStartTimeForDate, type ReportCalendarException } from "@/lib/reports/reconcile-days";
 import { completedWorkedMinutes } from "@/lib/reports/worked-minutes";
@@ -84,6 +84,7 @@ export default async function DashboardPage() {
   let nextReminder: ReminderSetting | null = null;
   let compensation: CompensationEstimate = { visible: false, amount: 0, mode: "hidden" };
   let currentDayExpectedMinutes: number | undefined;
+  let todayStartTime: string | null = null;
   let dashboardAnalytics = buildReportAnalytics({ days: [], today, leaves: [] });
   let weekStart = today;
   let weekEntries: Array<{ id: string; clock_in: string; clock_out: string | null; category_id: string | null; note: string | null }> = [];
@@ -96,7 +97,8 @@ export default async function DashboardPage() {
     const demoCompensationTerms: CompensationTerm[] = [{ effectiveFrom: monthStart, effectiveTo: null, enabled: true, mode: "hourly", hourlyRate: 62.5, monthlySalary: null }];
     compensation = estimateMonthlyCompensation(demoDays.filter((day) => day.date <= today), demoCompensationTerms, false);
     const demoToday = demoDays.find((day) => day.date === today);
-    currentDayExpectedMinutes = demoToday ? elapsedCurrentDayTarget({ date: today, now, timezone: "Asia/Jerusalem", startTime: "08:30:00", targetMinutes: demoToday.expectedMinutes }) : undefined;
+    currentDayExpectedMinutes = demoToday ? elapsedCurrentDayTarget({ date: today, now, timezone: "Asia/Jerusalem", startTime: "08:30:00", targetMinutes: demoToday.expectedMinutes, workedMinutes: demoToday.workedMinutes }) : undefined;
+    todayStartTime = "08:30:00";
     dashboardAnalytics = buildReportAnalytics({ days: demoDays, today, leaves: [], currentDayExpectedMinutes });
     const localNow = toZonedTime(now, "Asia/Jerusalem");
     weekStart = format(subDays(localNow, localNow.getDay()), "yyyy-MM-dd");
@@ -171,7 +173,8 @@ export default async function DashboardPage() {
       targetByDate[date] = monthDay ? monthDay.expectedMinutes : expectedMinutesForDate({ date, rpcExpectedMinutes: 0, schedules: normalizedSchedules, exceptions: calendarExceptions, rules: calendarRules });
     }
     const monthToday = monthDays.find((day) => day.date === today);
-    currentDayExpectedMinutes = monthToday ? elapsedCurrentDayTarget({ date: today, now, timezone, startTime: scheduledStartTimeForDate(today, normalizedSchedules), targetMinutes: monthToday.expectedMinutes }) : undefined;
+    todayStartTime = scheduledStartTimeForDate(today, normalizedSchedules);
+    currentDayExpectedMinutes = monthToday ? elapsedCurrentDayTarget({ date: today, now, timezone, startTime: todayStartTime, targetMinutes: monthToday.expectedMinutes, workedMinutes: monthToday.workedMinutes + monthToday.creditedAbsenceMinutes }) : undefined;
     const rangeEntries = monthEntriesResult.data ?? [];
     const monthStartTime = new Date(monthStartsAt).getTime();
     const monthEntries = rangeEntries.filter((entry) => new Date(entry.clock_in).getTime() >= monthStartTime);
@@ -241,6 +244,8 @@ export default async function DashboardPage() {
   const clockCategories: ClockCategory[] = categories.map((category, index) => ({ id: category.id, name: category.name, tone: (index % 5) + 1, isActive: category.isActive }))
     .filter((category) => category.isActive || category.id === active?.category_id)
     .map(({ id, name, tone }) => ({ id, name, tone }));
+  const endMinute = shiftEndMinute(todayStartTime, todayExpected);
+  const shiftEndsAt = endMinute == null || endMinute >= 24 * 60 ? null : fromZonedTime(`${today}T${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}:00`, timezone).toISOString();
   const localHour = Number(formatInTimeZone(now, timezone, "H"));
   const greeting = localHour < 5 ? he.clock.night : localHour < 12 ? he.clock.morning : localHour < 17 ? he.clock.noon : localHour < 22 ? he.clock.evening : he.clock.night;
   const firstName = (profile?.displayName ?? "").trim().split(/\s+/)[0];
@@ -258,7 +263,7 @@ export default async function DashboardPage() {
 
         <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
           <div className="lg:sticky lg:top-24">
-            <LiveClockCard activeClockIn={active?.clock_in} activeCategoryId={active?.category_id ?? null} categories={clockCategories} workedMinutes={todayWorked} expectedMinutes={todayExpected} />
+            <LiveClockCard activeClockIn={active?.clock_in} activeCategoryId={active?.category_id ?? null} categories={clockCategories} workedMinutes={todayWorked} expectedMinutes={todayExpected} shiftEndsAt={shiftEndsAt} />
           </div>
           <div className="grid min-w-0 gap-4 sm:gap-5">
             <DayTimeline segments={week.todaySegments} legend={week.todayLegend} nowMinute={week.nowMinute} firstClockIn={week.firstClockIn} />

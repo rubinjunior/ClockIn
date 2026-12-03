@@ -9,28 +9,43 @@ function clockMinutes(value: string) {
   return hours * 60 + minutes;
 }
 
+/**
+ * How much of today's target counts toward the balance right now.
+ * Today never pushes the balance below zero while the shift is still open:
+ * until the scheduled end (start + target) only the minutes already worked are
+ * expected, so the day nets to zero or better. After the end the full target counts.
+ */
 export function elapsedCurrentDayTarget({
   date,
   now,
   timezone,
   startTime,
   targetMinutes,
+  workedMinutes = 0,
 }: {
   date: string;
   now: Date;
   timezone: string;
   startTime: string | null;
   targetMinutes: number;
+  workedMinutes?: number;
 }) {
   const target = Math.max(0, Math.round(targetMinutes));
-  if (target === 0 || !startTime) return target;
+  if (target === 0) return 0;
 
   const localDate = formatInTimeZone(now, timezone, "yyyy-MM-dd");
   if (localDate < date) return 0;
   if (localDate > date) return target;
 
-  const start = clockMinutes(startTime);
+  const worked = Math.min(target, Math.max(0, Math.round(workedMinutes)));
+  const end = shiftEndMinute(startTime, target);
   const current = clockMinutes(formatInTimeZone(now, timezone, "HH:mm"));
-  if (start == null || current == null) return target;
-  return Math.min(target, Math.max(0, current - start));
+  if (end == null || current == null || current < end) return worked;
+  return target;
+}
+
+/** Minute of the day when the scheduled shift ends, or null when no start time is known. */
+export function shiftEndMinute(startTime: string | null, targetMinutes: number) {
+  const start = startTime ? clockMinutes(startTime) : null;
+  return start == null ? null : start + Math.max(0, Math.round(targetMinutes));
 }

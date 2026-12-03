@@ -200,6 +200,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         timezone,
         startTime: demoMode ? "08:30:00" : scheduledStartTimeForDate(today, schedules),
         targetMinutes: currentDay.expectedMinutes,
+        workedMinutes: currentDay.workedMinutes + currentDay.creditedAbsenceMinutes,
       })
     : undefined;
   const vacationByDate: Record<string, ReportVacation> = {};
@@ -372,7 +373,9 @@ function DailyValue({ label, minutes, expectedMinutes, creditedMinutes, balanceM
   const balanceTone = balanceMinutes < 0 ? "text-[var(--error)]" : balanceMinutes > 0 ? "text-[var(--success)]" : "text-[var(--text-secondary)]";
   const showTargetDetail = expectedMinutes > 0 || balanceMinutes !== 0;
   const vacationCredit = status === "vacation" && creditedMinutes > 0;
-  return <div role="cell" data-cell={cell} className="text-center md:p-3"><span className="muted block text-xs md:hidden">{label}</span><MinuteValue minutes={minutes + (vacationCredit ? creditedMinutes : 0)} />{vacationCredit ? <span className="mt-1 block text-[10px] leading-4 text-[var(--vacation)]">(<span className="metric-value inline-block">{formatMinutes(creditedMinutes)}</span> {he.report.vacationHoursIncluded})<span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span> : showTargetDetail && <span className={`mt-1 block text-[10px] leading-4 ${balanceTone}` }><span>{he.report.dailyStandard} </span><span className="metric-value inline-block">{formatMinutes(expectedMinutes)}</span><span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span>}</div>;
+  return <div role="cell" data-cell={cell} className="text-center md:p-3"><span className="muted block text-xs md:hidden">{label}</span><MinuteValue minutes={minutes + (vacationCredit ? creditedMinutes : 0)} />{vacationCredit ? <span className="mt-1 block text-[10px] leading-4 text-[var(--vacation)]">(<span className="metric-value inline-block">{formatMinutes(creditedMinutes)}</span> {he.report.vacationHoursIncluded})<span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span> : showTargetDetail && (status === "inProgress"
+    ? <span className="mt-1 block text-[10px] leading-4 text-[var(--text-secondary)]"><span>{he.report.dailyStandard} </span><span className="metric-value inline-block">{formatMinutes(expectedMinutes)}</span></span>
+    : <span className={`mt-1 block text-[10px] leading-4 ${balanceTone}` }><span>{he.report.dailyStandard} </span><span className="metric-value inline-block">{formatMinutes(expectedMinutes)}</span><span aria-hidden> · </span>{he.report.difference} <span className="metric-value inline-block">{formatMinutes(balanceMinutes)}</span></span>)}</div>;
 }
 
 function ReportTimeCell({ cell, label, value, timezone }: { cell: string; label: string; value: string | null; timezone: string }) {

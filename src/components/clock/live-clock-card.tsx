@@ -19,12 +19,15 @@ export function LiveClockCard({
   categories = [],
   workedMinutes = 0,
   expectedMinutes = 0,
+  shiftEndsAt = null,
 }: {
   activeClockIn?: string | null;
   activeCategoryId?: string | null;
   categories?: ClockCategory[];
   workedMinutes?: number;
   expectedMinutes?: number;
+  /** Scheduled end of today's shift; before it, today's target can't make the balance negative. */
+  shiftEndsAt?: string | null;
 }) {
   const [clockIn, setClockIn] = useState(activeClockIn ?? null);
   const [categoryId, setCategoryId] = useState<string | null>(activeClockIn ? activeCategoryId : null);
@@ -56,6 +59,8 @@ export function LiveClockCard({
 
   const elapsed = clockIn && now ? Math.max(0, Math.floor((now - new Date(clockIn).getTime()) / 1000)) : 0;
   const currentWorked = workedMinutes + Math.floor(elapsed / 60);
+  const shiftEnded = expectedMinutes > 0 && shiftEndsAt != null && now != null && now >= new Date(shiftEndsAt).getTime();
+  const showRemaining = !shiftEnded && currentWorked < expectedMinutes;
   const balance = currentWorked - expectedMinutes;
   const ratio = expectedMinutes > 0 ? Math.min(1, currentWorked / expectedMinutes) : 0;
   const done = expectedMinutes > 0 && currentWorked >= expectedMinutes;
@@ -123,7 +128,9 @@ export function LiveClockCard({
     <dl className="clock-metrics">
       <div><dt>{he.clock.clockedInAt}</dt><dd className="metric-value">{clockIn ? formatTime(clockIn) : "—"}</dd></div>
       <div><dt>{he.clock.shift}</dt><dd className="metric-value">{clockIn ? formatMinutes(Math.floor(elapsed / 60)) : "—"}</dd></div>
-      <div><dt>{he.clock.balance}</dt><dd className={`metric-value ${balance < 0 ? "is-negative" : "is-positive"}`}>{formatMinutes(balance)}</dd></div>
+      {showRemaining
+        ? <div><dt>{he.clock.remaining}</dt><dd className="metric-value">{formatMinutes(expectedMinutes - currentWorked)}</dd></div>
+        : <div><dt>{he.clock.balance}</dt><dd className={`metric-value ${balance < 0 ? "is-negative" : "is-positive"}`}>{balance > 0 ? "+" : ""}{formatMinutes(balance)}</dd></div>}
     </dl>
 
     {categories.length > 0 ? (
