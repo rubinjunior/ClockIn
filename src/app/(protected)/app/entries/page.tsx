@@ -4,6 +4,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, FilePenLine, Pencil, Plus } f
 import { EntryEditorProvider, EntryEditorTrigger } from "@/components/entries/entry-editor";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
 import { StopActiveEntryButton } from "@/components/entries/stop-active-entry-button";
+import { SwipeRow } from "@/components/entries/swipe-row";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { measureServerTask } from "@/lib/performance/server-timing";
@@ -11,6 +12,8 @@ import { getCurrentProfile } from "@/lib/supabase/profile";
 import { formatLocalDate, formatMinutes, formatTime } from "@/lib/formatting";
 import { demoCategories, demoEntries, isDemoMode } from "@/lib/demo";
 import { he } from "@/lib/i18n/he";
+import { CountUp } from "@/components/shared/count-up";
+import { categoryLabel, categoryTone, readCategoryStyle } from "@/lib/categories/style";
 import { summarizeEntriesByDay } from "@/lib/entries/entry-summary";
 import { israelMonth, israelToday } from "@/lib/time/israel";
 import { monthUtcRange } from "@/lib/time/month-range";
@@ -74,17 +77,17 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
     const [profile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
     const [entriesResult, categoriesResult] = await measureServerTask("entries-data", Promise.all([
       supabase.from("time_entries").select("id,clock_in,clock_out,source,note,edit_reason,category_id,updated_at,created_at").gte("clock_in", startsAt).lt("clock_in", endsAt).is("deleted_at", null).order("clock_in", { ascending: false }),
-      supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
+      supabase.from("work_categories").select("*").order("sort_order").order("created_at"),
     ]));
     requireSuccessfulQueries("entries", [entriesResult, categoriesResult]);
     entries = entriesResult.data;
     error = entriesResult.error;
-    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
+    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active, ...readCategoryStyle(category) }));
     timezone = profile.timezone;
   }
 
-  const categoryTones = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
-  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const categoryTones = new Map(categories.map((category, index) => [category.id, categoryTone(category, index)]));
+  const categoryNames = new Map(categories.map((category) => [category.id, categoryLabel(category)]));
   const { days, totalMinutes, openEntries } = summarizeEntriesByDay(entries ?? [], timezone);
   const previousMonth = shiftMonth(month, -1);
   const nextMonth = shiftMonth(month, 1);
@@ -111,9 +114,9 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
         </header>
 
         <section className="grid grid-cols-3 gap-2 sm:gap-3" aria-label={he.entries.monthSummary}>
-          <div className="stat-tile tone-1"><p className="stat-tile-label">{he.entries.monthWorked}</p><p className="stat-tile-value metric-value text-start">{formatMinutes(totalMinutes)}</p></div>
-          <div className="stat-tile tone-5"><p className="stat-tile-label">{he.entries.reportingDays}</p><p className="stat-tile-value metric-value text-start">{days.length}</p></div>
-          <div className="stat-tile tone-2"><p className="stat-tile-label">{he.entries.entriesCount}</p><p className="stat-tile-value metric-value text-start">{entries?.length ?? 0}</p></div>
+          <div className="stat-tile tone-1"><p className="stat-tile-label">{he.entries.monthWorked}</p><p className="stat-tile-value metric-value text-start"><CountUp value={totalMinutes} /></p></div>
+          <div className="stat-tile tone-5"><p className="stat-tile-label">{he.entries.reportingDays}</p><p className="stat-tile-value metric-value text-start"><CountUp value={days.length} kind="plain" /></p></div>
+          <div className="stat-tile tone-2"><p className="stat-tile-label">{he.entries.entriesCount}</p><p className="stat-tile-value metric-value text-start"><CountUp value={entries?.length ?? 0} kind="plain" /></p></div>
         </section>
 
         <details className="no-print rounded-2xl px-4 py-1 shadow-[var(--shadow-soft)]">
@@ -162,7 +165,7 @@ export default async function EntriesPage({ searchParams }: { searchParams: Prom
                   </>;
                   const style = { animationDelay: `${Math.min(dayIndex * 2 + entryIndex, 12) * 35}ms` };
                   return editable
-                    ? <EntryEditorTrigger key={entry.id} entry={editable} ariaLabel={`${he.entries.edit} ${formatTime(entry.clock_in)}`} className={`history-entry tone-${tone} w-full border-0 text-[var(--text-primary)] transition-transform active:scale-[.98]`} style={style}>{body}</EntryEditorTrigger>
+                    ? <SwipeRow key={entry.id} entryId={entry.id}><EntryEditorTrigger entry={editable} ariaLabel={`${he.entries.edit} ${formatTime(entry.clock_in)}`} className={`history-entry tone-${tone} w-full border-0 text-[var(--text-primary)] transition-transform active:scale-[.98]`} style={style}>{body}</EntryEditorTrigger></SwipeRow>
                     : <div key={entry.id} className={`history-entry is-open tone-${tone}`} style={style}>{body}</div>;
                 })}
               </article>

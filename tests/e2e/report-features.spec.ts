@@ -181,9 +181,15 @@ test("ההתראות מוצגות בבית ומובילות לדוח המסונ�
   await page.goto("/app");
   await expect(page.getByRole("heading", { name: "דורש תשומת לב" })).toBeVisible();
   const alerts = page.locator("section", { has: page.getByRole("heading", { name: "דורש תשומת לב" }) });
-  await alerts.getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/app\/report\?/);
-  await expect(page.getByRole("heading", { name: "פירוט יומי" })).toBeVisible();
+  // Demo data changes with the calendar: either an alert links into the report, or the all-clear shows.
+  const link = alerts.getByRole("link").first();
+  if (await link.count()) {
+    await link.click();
+    await expect(page).toHaveURL(/\/app\/report\?/);
+    await expect(page.getByRole("heading", { name: "פירוט יומי" })).toBeVisible();
+  } else {
+    await expect(alerts.getByText("הכול מסונכרן ולא נמצאו פריטים שדורשים טיפול")).toBeVisible();
+  }
 });
 
 test("יום ללא דיווחים מציג אפס שעות בפועל", async ({ page }) => {

@@ -15,6 +15,7 @@ import { Clock3, Pencil, Plus, Trash2, Wand2, X } from "lucide-react";
 import { deleteEntry, saveEntry } from "@/actions/entry-actions";
 import type { EditableEntry, EntryFormCategory } from "@/components/entries/entry-form";
 import { he } from "@/lib/i18n/he";
+import { categoryLabel, categoryTone } from "@/lib/categories/style";
 import { formatMinutes } from "@/lib/formatting";
 
 type EditorSelection = {
@@ -271,8 +272,8 @@ function EntryDialog({
           <p id={`${titleId}-category`} className="text-sm font-semibold text-[var(--text-secondary)]">{he.entries.category}</p>
           <div className="category-chips !justify-start" role="radiogroup" aria-labelledby={`${titleId}-category`}>
             {choices.map((category) => (
-              <button key={category.id} type="button" role="radio" aria-checked={categoryId === category.id} className={`category-chip tone-${(categories.indexOf(category) % 5) + 1}`} onClick={() => setCategoryId(category.id)}>
-                <span className="legend-swatch" aria-hidden />{category.name}
+              <button key={category.id} type="button" role="radio" aria-checked={categoryId === category.id} className={`category-chip tone-${categoryTone(category, categories.indexOf(category))}`} onClick={() => setCategoryId(category.id)}>
+                <span className="legend-swatch" aria-hidden />{categoryLabel(category)}
               </button>
             ))}
             <button type="button" role="radio" aria-checked={categoryId === ""} className="category-chip tone-0" onClick={() => setCategoryId("")}>{he.entries.noCategory}</button>

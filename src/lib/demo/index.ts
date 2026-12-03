@@ -45,12 +45,12 @@ export function demoReportRows(month: string) {
   return rows;
 }
 
-export function demoCategories(): Array<{ id: string; name: string; isActive: boolean }> {
+export function demoCategories(): Array<{ id: string; name: string; isActive: boolean; color: number; icon: string }> {
   return [
-    { id: "00000000-0000-4000-8000-0000000000c1", name: "פיתוח", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c2", name: "פגישות", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c3", name: "תמיכה", isActive: true },
-    { id: "00000000-0000-4000-8000-0000000000c4", name: "הדרכה", isActive: true },
+    { id: "00000000-0000-4000-8000-0000000000c1", name: "פיתוח", isActive: true, color: 1, icon: "💻" },
+    { id: "00000000-0000-4000-8000-0000000000c2", name: "פגישות", isActive: true, color: 2, icon: "🤝" },
+    { id: "00000000-0000-4000-8000-0000000000c3", name: "תמיכה", isActive: true, color: 3, icon: "🎧" },
+    { id: "00000000-0000-4000-8000-0000000000c4", name: "הדרכה", isActive: true, color: 4, icon: "🎓" },
   ];
 }
 

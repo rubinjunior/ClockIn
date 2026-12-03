@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
+import { CountUp } from "@/components/shared/count-up";
 import { buildReportAnalytics } from "@/lib/reports/analytics";
 import { displayedWorkedMinutes } from "@/lib/reports/displayed-hours";
 
@@ -32,12 +33,12 @@ export function ReportOverview({ analytics, composition, vacationMinutes }: { an
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="report-dashboard-title" className="text-sm font-semibold text-[var(--text-secondary)]">{he.report.worked}</h2>
-            <p className="month-hero-value metric-value mt-1 text-start">{formatMinutes(displayedWork)}</p>
+            <p className="month-hero-value metric-value mt-1 text-start"><CountUp value={displayedWork} /></p>
             {vacationMinutes > 0 && <p className="mt-1 text-xs text-[var(--vacation)]">({formatMinutes(vacationMinutes)} {he.report.vacationHoursIncluded})</p>}
           </div>
           <div className={`rounded-2xl px-4 py-2.5 text-end ${positive ? "bg-[var(--success-soft)] text-[var(--success)]" : "bg-[var(--warning-soft)] text-[var(--warning)]"}`}>
             <h3 className="text-xs font-semibold">{he.report.balanceToDate}</h3>
-            <p className="metric-value text-xl font-bold">{positive && analytics.balanceToDateMinutes > 0 ? "+" : ""}{formatMinutes(analytics.balanceToDateMinutes)}</p>
+            <p className="metric-value text-xl font-bold"><CountUp value={analytics.balanceToDateMinutes} signed /></p>
           </div>
         </div>
         <div className="grid gap-2">

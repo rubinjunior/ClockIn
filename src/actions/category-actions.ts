@@ -70,6 +70,33 @@ export async function saveWorkCategory(_: CategoryActionState, formData: FormDat
   return { ok: true, message: reactivated ? he.categories.reactivated : he.categories.saved };
 }
 
+const styleSchema = z.object({
+  id: z.uuid(),
+  color: z.preprocess((value) => value === "" || value == null ? null : value, z.coerce.number().int().min(1).max(8).nullable()),
+  icon: z.preprocess((value) => typeof value === "string" && value.trim() ? value.trim() : null, z.string().max(8).nullable()),
+});
+
+export async function saveCategoryStyle(_: CategoryActionState, formData: FormData): Promise<CategoryActionState> {
+  const parsed = styleSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { ok: false, message: he.categories.saveFailed };
+  if (isDemoMode()) return { ok: true, message: he.categories.styleSaved };
+
+  const auth = await authenticatedClient();
+  if (!auth) return { ok: false, message: he.onboarding.loginAgain };
+  const { error } = await auth.supabase
+    .from("work_categories")
+    .update({ color: parsed.data.color, icon: parsed.data.icon })
+    .eq("id", parsed.data.id)
+    .eq("user_id", auth.user.id);
+  if (error) return { ok: false, message: he.categories.saveFailed };
+
+  revalidatePath("/app");
+  revalidatePath("/app/settings");
+  revalidatePath("/app/entries");
+  revalidatePath("/app/report");
+  return { ok: true, message: he.categories.styleSaved };
+}
+
 export async function archiveWorkCategory(formData: FormData) {
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success || isDemoMode()) return;

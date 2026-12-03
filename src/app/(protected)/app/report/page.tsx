@@ -16,6 +16,7 @@ import { summarizeCategorizedSessions } from "@/lib/reports/category-summary";
 import { formatMinutes, formatTime } from "@/lib/formatting";
 import { demoCategories, demoEntries, demoReportRows, isDemoMode } from "@/lib/demo";
 import { he } from "@/lib/i18n/he";
+import { categoryLabel, categoryTone, readCategoryStyle } from "@/lib/categories/style";
 import { getIsraelCalendarRules } from "@/lib/holidays/israel";
 import { applyIsraelCalendar } from "@/lib/reports/israel-calendar";
 import { type LeaveEntryForBalance, type ScheduleForBalance } from "@/lib/leave/balances";
@@ -127,7 +128,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     const [reportResult, leaveResult, categoriesResult, entriesResult, incompleteResult, schedulesResult, exceptionsResult] = await measureServerTask("report-data", Promise.all([
       supabase.rpc("monthly_report", { month_start: start, month_end: end, include_future: true }),
       supabase.from("leave_entries").select("id,leave_type,start_date,end_date,partial_minutes,note").eq("status", "approved").lte("start_date", end).gte("end_date", start),
-      supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
+      supabase.from("work_categories").select("*").order("sort_order").order("created_at"),
       supabase.from("time_entries").select("id,clock_in,clock_out,category_id,note").lt("clock_in", endsAt).gt("clock_out", startsAt).is("deleted_at", null).not("clock_out", "is", null).order("clock_in"),
       supabase.from("time_entries").select("clock_in").gte("clock_in", startsAt).lt("clock_in", endsAt).is("clock_out", null).is("deleted_at", null),
       supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes,expected_start_time)").order("effective_from"),
@@ -168,7 +169,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       provisional: Boolean(row.provisional),
     }));
     leaveEntries = leaveResult.data ?? [];
-    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
+    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active, ...readCategoryStyle(category) }));
     reportEntries = (entriesResult.data ?? []).filter((entry): entry is ReportEntry => Boolean(entry.clock_out));
     incompleteEntryDates = [...new Set((incompleteResult.data ?? []).map((entry) => formatInTimeZone(entry.clock_in, timezone, "yyyy-MM-dd")))];
     schedules = (schedulesResult.data ?? []).map((schedule) => ({ effectiveFrom: schedule.effective_from, effectiveTo: schedule.effective_to, days: schedule.work_schedule_days.map((day) => ({ weekday: day.weekday, isWorkday: day.is_workday, targetMinutes: Number(day.target_minutes), expectedStartTime: day.expected_start_time })) }));
@@ -225,8 +226,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     .filter((day) => analytics.statusByDate[day.date] === "sick" && day.expectedMinutes > 0)
     .reduce((sum, day) => sum + day.creditedAbsenceMinutes / day.expectedMinutes, 0);
   const monthLabel = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(new Date(month + "-01T12:00:00Z"));
-  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-  const toneByCategory = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
+  const categoryNames = new Map(categories.map((category) => [category.id, categoryLabel(category)]));
+  const toneByCategory = new Map(categories.map((category, index) => [category.id, categoryTone(category, index)]));
   const categorySummary = summarizeCategorizedSessions(reportEntries.map((entry) => ({ clockIn: entry.clock_in, clockOut: entry.clock_out, categoryId: entry.category_id })), timezone, start, end);
   const entriesByDate: Record<string, ReportEntry[]> = {};
   for (const entry of reportEntries) {
@@ -242,7 +243,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const sickMinutes = days.filter((day) => analytics.statusByDate[day.date] === "sick").reduce((sum, day) => sum + day.creditedAbsenceMinutes, 0);
   const composition: CompositionItem[] = visibleCategories
     .filter((category) => (categorySummary.totals[category.id] ?? 0) > 0)
-    .map((category) => ({ key: category.id, label: category.name, minutes: categorySummary.totals[category.id] ?? 0, days: categorySummary.dayCounts[category.id] ?? 0, href: reportHref(month, "list", { category: category.id }), tone: (categories.indexOf(category) % 5) + 1 }));
+    .map((category) => ({ key: category.id, label: categoryLabel(category), minutes: categorySummary.totals[category.id] ?? 0, days: categorySummary.dayCounts[category.id] ?? 0, href: reportHref(month, "list", { category: category.id }), tone: categoryTone(category, categories.indexOf(category)) }));
   if (categorySummary.uncategorizedMinutes > 0) composition.push({ key: "uncategorized", label: he.report.uncategorized, minutes: categorySummary.uncategorizedMinutes, days: categorySummary.uncategorizedDays, href: reportHref(month, "list", { category: "uncategorized" }), tone: 0 });
   if (fridayMinutes > 0) composition.push({ key: "friday", label: he.report.fridayWork, minutes: fridayMinutes, days: fridayDays.length, href: reportHref(month, "list", { status: "friday" }) });
   if (vacationDays > 0) composition.push({ key: "vacation", label: he.report.vacationDays, minutes: vacationMinutes, days: vacationDays, href: reportHref(month, "list", { status: "vacation" }) });
@@ -306,7 +307,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     { key: "all", label: he.report.allDays, href: reportHref(month, "list"), active: !filterLabel },
     { key: "attention", label: he.report.needsFix, href: reportHref(month, "list", { status: "attention" }), active: statusFilter === "attention", count: attentionCount },
     { key: "vacation", label: he.report.vacationDays, href: reportHref(month, "list", { status: "vacation" }), active: statusFilter === "vacation" },
-    ...visibleCategories.filter((category) => (categorySummary.totals[category.id] ?? 0) > 0).map((category) => ({ key: category.id, label: category.name, href: reportHref(month, "list", { category: category.id }), active: categoryFilter === category.id })),
+    ...visibleCategories.filter((category) => (categorySummary.totals[category.id] ?? 0) > 0).map((category) => ({ key: category.id, label: categoryLabel(category), href: reportHref(month, "list", { category: category.id }), active: categoryFilter === category.id })),
   ];
 
   return (

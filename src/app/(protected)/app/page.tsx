@@ -9,8 +9,10 @@ import type { EntryFormCategory } from "@/components/entries/entry-form";
 import { DayTimeline, type TimelineLegendItem, type TimelineSegment } from "@/components/dashboard/day-timeline";
 import { WeekBars, type WeekBarDay } from "@/components/dashboard/week-bars";
 import { ReportAlerts } from "@/components/reports/report-alerts";
-import { formatCurrency, formatLocalDate, formatMinutes } from "@/lib/formatting";
+import { formatLocalDate, formatMinutes } from "@/lib/formatting";
 import { he } from "@/lib/i18n/he";
+import { CountUp } from "@/components/shared/count-up";
+import { categoryLabel, categoryTone, readCategoryStyle } from "@/lib/categories/style";
 import { createClient } from "@/lib/supabase/server";
 import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { requireUser } from "@/lib/supabase/session";
@@ -136,7 +138,7 @@ export default async function DashboardPage() {
       supabase.from("leave_entries").select("leave_type,start_date,end_date,partial_minutes").eq("status", "approved").lte("start_date", today),
       supabase.from("work_schedule_versions").select("effective_from,effective_to,work_schedule_days(weekday,is_workday,target_minutes,expected_start_time)").order("effective_from"),
       supabase.from("calendar_exceptions").select("exception_date,exception_type,target_minutes").lte("exception_date", today),
-      supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
+      supabase.from("work_categories").select("*").order("sort_order").order("created_at"),
       supabase.rpc("monthly_report", { month_start: monthStart, month_end: today, include_future: false }),
       supabase.from("employment_terms").select("effective_from,effective_to,compensation_enabled,mode,hourly_rate,monthly_salary").lte("effective_from", today).or(`effective_to.is.null,effective_to.gte.${monthStart}`).order("effective_from"),
       supabase.from("time_entries").select("id,clock_in,clock_out,category_id,note").gte("clock_in", rangeStartsAt).lt("clock_in", tomorrowStartsAt).is("deleted_at", null).order("clock_in"),
@@ -144,7 +146,7 @@ export default async function DashboardPage() {
     requireSuccessfulQueries("dashboard", [recentResult, balancesResult, remindersResult, leavesResult, schedulesResult, exceptionsResult, categoriesResult, compensationReportResult, compensationTermsResult, monthEntriesResult]);
 
     active = recentResult.data?.find((entry) => !entry.clock_out) ?? null;
-    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active }));
+    categories = (categoriesResult.data ?? []).map((category) => ({ id: category.id, name: category.name, isActive: category.is_active, ...readCategoryStyle(category) }));
     const calendarRules = (await calendarRulesPromise).flat();
     const leaveRows: LeaveEntryForBalance[] = (leavesResult.data ?? []).map((entry) => ({ leaveType: entry.leave_type as "vacation" | "sick", startDate: entry.start_date, endDate: entry.end_date, partialMinutes: entry.partial_minutes }));
     const normalizedSchedules: ScheduleForBalance[] = (schedulesResult.data ?? []).map((schedule) => ({ effectiveFrom: schedule.effective_from, effectiveTo: schedule.effective_to, days: schedule.work_schedule_days.map((day) => ({ weekday: day.weekday, isWorkday: day.is_workday, targetMinutes: Number(day.target_minutes), expectedStartTime: day.expected_start_time })) }));
@@ -241,12 +243,12 @@ export default async function DashboardPage() {
   const timezone = profile?.timezone ?? "Asia/Jerusalem";
   const monthBalance = dashboardAnalytics.balanceToDateMinutes;
   const monthDone = dashboardAnalytics.workedToDateMinutes + dashboardAnalytics.creditedToDateMinutes + dashboardAnalytics.adjustmentToDateMinutes;
-  const toneById = new Map(categories.map((category, index) => [category.id, (index % 5) + 1]));
-  const nameById = new Map(categories.map((category) => [category.id, category.name]));
+  const toneById = new Map(categories.map((category, index) => [category.id, categoryTone(category, index)]));
+  const nameById = new Map(categories.map((category) => [category.id, categoryLabel(category)]));
   const week = buildWeek({ weekStart, today, now, timezone, entries: weekEntries, toneById, nameById, targetByDate });
-  const clockCategories: ClockCategory[] = categories.map((category, index) => ({ id: category.id, name: category.name, tone: (index % 5) + 1, isActive: category.isActive }))
+  const clockCategories: ClockCategory[] = categories.map((category, index) => ({ id: category.id, name: category.name, icon: category.icon ?? null, tone: categoryTone(category, index), isActive: category.isActive }))
     .filter((category) => category.isActive || category.id === active?.category_id)
-    .map(({ id, name, tone }) => ({ id, name, tone }));
+    .map(({ id, name, icon, tone }) => ({ id, name, icon, tone }));
   const endMinute = shiftEndMinute(todayStartTime, todayExpected);
   const shiftEndsAt = endMinute == null || endMinute >= 24 * 60 ? null : fromZonedTime(`${today}T${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}:00`, timezone).toISOString();
   const localHour = Number(formatInTimeZone(now, timezone, "H"));
@@ -271,11 +273,11 @@ export default async function DashboardPage() {
           <div className="grid min-w-0 gap-4 sm:gap-5">
             <DayTimeline segments={week.todaySegments} legend={week.todayLegend} nowMinute={week.nowMinute} firstClockIn={week.firstClockIn} />
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={he.dashboard.weeklySnapshot} role="group">
-              <StatTile tone={monthBalance >= 0 ? 5 : 4} icon={Scale} label={he.dashboard.monthBalance} value={`${monthBalance > 0 ? "+" : ""}${formatMinutes(monthBalance)}`} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} href="/app/report" />
+              <StatTile tone={monthBalance >= 0 ? 5 : 4} icon={Scale} label={he.dashboard.monthBalance} value={<CountUp value={monthBalance} signed />} detail={`${he.dashboard.monthWorked} ${formatMinutes(monthDone)}`} href="/app/report" />
               {compensation.visible && compensation.mode !== "global"
-                ? <StatTile tone={2} icon={Wallet} label={he.dashboard.compensation} value={formatCurrency(compensation.amount)} detail={compensationDetail} />
-                : <StatTile tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={formatMinutes(weeklyWorked)} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)}` : he.dashboard.noWeeklyTarget} />}
-              <StatTile tone={3} icon={Palmtree} label={he.dashboard.vacation} value={formatMinutes(vacationMinutes)} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />
+                ? <StatTile tone={2} icon={Wallet} label={he.dashboard.compensation} value={<CountUp value={compensation.amount} kind="currency" />} detail={compensationDetail} />
+                : <StatTile tone={2} icon={CalendarRange} label={he.dashboard.weeklyProgress} value={<CountUp value={weeklyWorked} />} detail={weeklyExpected ? `${he.dashboard.outOf} ${formatMinutes(weeklyExpected)}` : he.dashboard.noWeeklyTarget} />}
+              <StatTile tone={3} icon={Palmtree} label={he.dashboard.vacation} value={<CountUp value={vacationMinutes} />} detail={`${he.dashboard.sick} ${formatMinutes(sickMinutes)}`} />
               <StatTile tone={1} icon={BellRing} label={he.dashboard.reminder} value={nextReminder?.local_time.slice(0, 5) ?? "—"} detail={nextReminder ? reminderLabel : he.dashboard.noReminder} href="/app/settings" />
             </div>
             <WeekBars days={week.days} workedMinutes={weeklyWorked} expectedMinutes={weeklyExpected} />
@@ -287,7 +289,7 @@ export default async function DashboardPage() {
   );
 }
 
-function StatTile({ tone, icon: Icon, label, value, detail, href }: { tone: number; icon: LucideIcon; label: string; value: string; detail?: string; href?: string }) {
+function StatTile({ tone, icon: Icon, label, value, detail, href }: { tone: number; icon: LucideIcon; label: string; value: React.ReactNode; detail?: string; href?: string }) {
   const body = <>
     <h3 className="stat-tile-label"><Icon aria-hidden size={16} strokeWidth={2.2} />{label}</h3>
     <p className="stat-tile-value metric-value text-start">{value}</p>

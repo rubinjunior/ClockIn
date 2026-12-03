@@ -6,7 +6,7 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { deleteEntry, saveEntry } from "@/actions/entry-actions";
 import { he } from "@/lib/i18n/he";
 
-export type EntryFormCategory = { id: string; name: string; isActive: boolean };
+export type EntryFormCategory = { id: string; name: string; isActive: boolean; color?: number | null; icon?: string | null };
 export type EditableEntry = {
   id: string;
   clockInLocal: string;

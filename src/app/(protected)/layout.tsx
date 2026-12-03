@@ -3,6 +3,7 @@ import { Navigation } from "@/components/app-shell/navigation";
 import { LiveRefresh } from "@/components/app-shell/live-refresh";
 import { OnlineStatus } from "@/components/app-shell/online-status";
 import { Spotlight } from "@/components/app-shell/spotlight";
+import { Gestures } from "@/components/app-shell/gestures";
 import { isDemoMode } from "@/lib/demo";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { createClient } from "@/lib/supabase/server";
@@ -24,6 +25,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
       <OnlineStatus />
       <LiveRefresh />
       <Spotlight />
+      <Gestures />
       {demoMode && <div role="status" className="no-print bg-[var(--warning-soft)] px-4 py-2 text-center text-xs font-bold text-[var(--warning)]">מצב הדגמה · הנתונים זמניים ואינם נשמרים</div>}
       <Navigation username={displayName} activeClockIn={activeClockIn} />
       <main id="main-content" className="app-main mx-auto w-full max-w-7xl px-4 pb-32 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12 lg:pt-8">{children}</main>

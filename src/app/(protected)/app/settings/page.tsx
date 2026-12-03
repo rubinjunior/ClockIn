@@ -13,8 +13,9 @@ import { requireSuccessfulQueries } from "@/lib/supabase/query-error";
 import { measureServerTask } from "@/lib/performance/server-timing";
 import { requireUser } from "@/lib/supabase/session";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { isDemoMode } from "@/lib/demo";
+import { demoCategories, isDemoMode } from "@/lib/demo";
 import { he } from "@/lib/i18n/he";
+import { readCategoryStyle } from "@/lib/categories/style";
 
 const feedback: Record<string, { ok: boolean; text: string }> = {
   profile_saved: { ok: true, text: "הפרופיל נשמר" }, profile_invalid: { ok: false, text: "פרטי הפרופיל אינם תקינים" }, profile_error: { ok: false, text: "לא ניתן לשמור את הפרופיל" }, username_taken: { ok: false, text: "שם המשתמש כבר תפוס" },
@@ -37,7 +38,7 @@ const resultSections: Record<string, SettingsSectionId> = {
 function isSettingsSection(value: string | undefined): value is SettingsSectionId {
   return ["schedule", "leave", "reminders", "compensation", "exceptions", "profile", "accessibility"].includes(value ?? "");
 }
-type CategoryRow = { id: string; name: string; is_active: boolean };
+type CategoryRow = { id: string; name: string; is_active: boolean; color: number | null; icon: string | null };
 type ScheduleDayRow = { weekday: number; is_workday: boolean; expected_start_time: string | null; expected_end_time: string | null; target_minutes: number };
 type ScheduleRow = { id: string; name: string; effective_from: string; work_schedule_days: ScheduleDayRow[] };
 
@@ -59,7 +60,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     terms = { mode: "hourly", hourly_rate: 62.5, monthly_salary: null, effective_from: today };
     leaves = [];
     exceptions = [];
-    categories = [];
+    categories = demoCategories().map((category) => ({ id: category.id, name: category.name, is_active: category.isActive, color: category.color, icon: category.icon }));
     schedule = { id: "demo", name: "שגרת עבודה", effective_from: today, work_schedule_days: Array.from({ length: 7 }, (_, weekday) => ({ weekday, is_workday: weekday <= 4, expected_start_time: weekday <= 4 ? "08:30:00" : null, expected_end_time: weekday <= 4 ? "17:00:00" : null, target_minutes: weekday <= 4 ? 510 : 0 })) };
   } else {
     const [cachedProfile, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
@@ -68,7 +69,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       supabase.from("employment_terms").select("mode,hourly_rate,monthly_salary,effective_from").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("leave_entries").select("id,leave_type,start_date,end_date").eq("status", "approved").order("start_date", { ascending: false }).limit(5),
       supabase.from("calendar_exceptions").select("id,exception_date,exception_type,name,target_minutes").order("exception_date", { ascending: false }).limit(8),
-      supabase.from("work_categories").select("id,name,is_active").order("sort_order").order("created_at"),
+      supabase.from("work_categories").select("*").order("sort_order").order("created_at"),
       supabase.from("work_schedule_versions").select("id,name,effective_from,work_schedule_days(weekday,is_workday,expected_start_time,expected_end_time,target_minutes)").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
     ]));
     requireSuccessfulQueries("settings", results);
@@ -77,7 +78,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     terms = results[1].data;
     leaves = results[2].data;
     exceptions = results[3].data;
-    categories = results[4].data ?? [];
+    categories = (results[4].data ?? []).map((row) => ({ id: row.id, name: row.name, is_active: row.is_active, ...readCategoryStyle(row) }));
     schedule = results[5].data as ScheduleRow | null;
   }
 
